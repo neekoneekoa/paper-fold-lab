@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>纸折 · Paper Fold</title></head>
+<body>
+<header class="top">
+ <img class="brand" src="/paperfold.png" alt="纸折" width="18" height="18">
+ <nav class="menus" aria-label="菜单">
+  <details><summary>文件</summary><div><button id="reset" data-fold-command>重置纸张</button></div></details>
+  <details><summary>编辑</summary><div><button data-command="grab" data-fold-command>自由抓取</button><button data-command="fold" data-fold-command>沿中线折叠</button></div></details>
+  <details><summary>渲染</summary><div class="help">敬请期待</div></details>
+  <details><summary>窗口</summary><div><button data-assets data-fold-command aria-controls="assets" aria-expanded="false">显示或隐藏资源库</button><button id="toggle-map" data-fold-command>显示或隐藏小地图</button><button data-view="iso" data-fold-command>斜视</button><button data-view="top" data-fold-command>俯视</button><button data-view="side" data-fold-command>侧视</button></div></details>
+  <details><summary>帮助</summary><div class="help">左键抓纸 · 右键旋转视角<br>中键平移 · 滚轮缩放 · Esc 取消</div></details>
+ </nav>
+ <nav class="workspaces" aria-label="工作区">
+  <button data-workspace="sim" aria-pressed="false">仿真</button>
+  <button data-workspace="fold" aria-pressed="true">折纸</button>
+  <button data-workspace="layout" aria-pressed="false">布置</button>
+  <button data-workspace="show" aria-pressed="false">演示</button>
+  <button data-workspace="make" aria-pressed="false">制作</button>
+ </nav>
+</header>
+<main id="fold-workspace">
+ <aside class="library-dock" aria-label="资源库面板">
+  <button id="library-toggle" data-assets aria-controls="assets" aria-expanded="false"><span class="library-arrow" aria-hidden="true">▸</span><span>资源库</span></button>
+  <section id="assets" class="library" aria-label="资源库" hidden>
+   <nav class="asset-categories" aria-label="素材分类">
+    <button data-category="all" aria-pressed="true">全部</button><button data-category="paper" aria-pressed="false">纸张</button><button data-category="mechanism" aria-pressed="false">纸机构</button>
+   </nav>
+   <div class="asset-body">
+    <input id="asset-search" type="search" aria-label="搜索资源" placeholder="搜索资源…">
+    <div class="asset-grid" id="asset-grid">
+     <button id="paper-asset" class="asset-card" data-paper="80,80" data-name="普通打印纸 方形试片 A4"><span class="asset-preview"><span class="swatch square"></span></span><span>普通打印纸</span><small>80 × 80 mm</small></button>
+     <button class="asset-card" data-paper="100,60" data-name="横向试片 长方形 普通打印纸"><span class="asset-preview"><span class="swatch wide"></span></span><span>横向试片</span><small>100 × 60 mm</small></button>
+     <button class="asset-card" data-paper="60,100" data-name="纵向试片 长方形 普通打印纸"><span class="asset-preview"><span class="swatch tall"></span></span><span>纵向试片</span><small>60 × 100 mm</small></button>
+    </div>
+    <p class="asset-empty" id="asset-empty" role="status" hidden></p>
+   </div>
+  </section>
+ </aside>
+ <section class="stage" aria-label="三维工作区">
+  <div class="view-header"><span id="mode-label">自由抓取</span><div><button data-view="iso">斜视</button><button data-view="top">俯视</button><button data-view="side">侧视</button><button data-layer="desk" aria-pressed="false">工作台设置</button></div></div>
+  <div class="view-body">
+   <div id="viewport"></div>
+   <div class="tool-dock">
+    <nav class="tools" aria-label="折纸工具">
+     <button id="grab" title="自由抓取" aria-pressed="true"><span class="tool-icon" aria-hidden="true">✋</span><span>自由抓取</span></button>
+     <button id="fold" title="沿中线折叠" aria-pressed="false"><span class="tool-icon" aria-hidden="true">◩</span><span>沿中线折叠</span></button>
+    </nav>
+    <div id="tool-resize" role="separator" aria-label="调整工具栏宽度" aria-orientation="vertical" aria-valuemin="112" aria-valuemax="280" aria-valuenow="184" tabindex="0"></div>
+   </div>
+   <section id="map" class="floating map"><h2>斜俯视</h2><div id="minimap"></div></section>
+   <section id="pattern" class="floating pattern"><h2>平面纸样</h2><div class="blueprint"><div class="paper-diagram"><button id="crease" aria-pressed="false" aria-label="选择纸张中线"></button></div><span id="pattern-size">80 × 80 mm</span></div><p>单击虚线选中折线。</p></section>
+   <div id="axis" class="axis" aria-label="视角轴"><canvas width="88" height="88" aria-hidden="true"></canvas><button data-view="x" aria-label="沿 X 轴观察">X</button><button data-view="y" aria-label="沿 Y 轴观察">Y</button><button data-view="z" aria-label="沿 Z 轴观察">Z</button></div>
+  </div>
+ </section>
+ <aside class="right">
+  <div id="scene-panels">
+
+  <section class="outliner" aria-label="集合"><h2>场景集合</h2>
+   <details open><summary data-scene-node="project" aria-haspopup="menu">my little project</summary><div id="project-pages"></div></details>
+  </section>
+  <template id="paper-layer">
+   <div class="layer"><button data-layer="paper" data-scene-node="paper" aria-haspopup="menu" aria-pressed="true">试折纸张</button><label title="显示试折纸张"><input id="paper-visible" type="checkbox" checked aria-label="显示试折纸张"></label></div>
+  </template>
+  <section class="inspector" aria-label="属性"><h2>属性 <span id="selected-name">试折纸张</span></h2>
+   <nav id="property-tabs" class="property-tabs" aria-label="属性分类" role="tablist" aria-orientation="vertical">
+    <button id="property-object" type="button" role="tab" aria-selected="false" aria-controls="property-placeholder" data-property="object" title="物体" aria-label="物体">▣</button>
+    <button id="property-constraints" type="button" role="tab" aria-selected="false" aria-controls="property-placeholder" data-property="constraints" title="限制器" aria-label="限制器">⌖</button>
+    <button id="property-modifiers" type="button" role="tab" aria-selected="false" aria-controls="property-placeholder" data-property="modifiers" title="修改器" aria-label="修改器">⌘</button>
+    <button id="property-texture" type="button" role="tab" aria-selected="false" aria-controls="property-placeholder" data-property="texture" title="纹理" aria-label="纹理">▧</button>
+    <button id="property-material" type="button" role="tab" aria-selected="false" aria-controls="property-placeholder" data-property="material" title="材质" aria-label="材质">◉</button>
+    <button id="property-physics" type="button" role="tab" aria-selected="true" aria-controls="property-physics-panel" data-property="physics" title="物理" aria-label="物理">◌</button>
+    <span class="property-tabs-divider" aria-hidden="true"></span>
+    <button id="property-render" type="button" role="tab" aria-selected="false" aria-controls="property-placeholder" data-property="render" title="渲染" aria-label="渲染">◐</button>
+    <button id="property-export" type="button" role="tab" aria-selected="false" aria-controls="property-placeholder" data-property="export" title="导出" aria-label="导出">⇧</button>
+    <button id="property-observe" type="button" role="tab" aria-selected="false" aria-controls="property-placeholder" data-property="observe" title="观察" aria-label="观察">◉</button>
+    <button id="property-realism" type="button" role="tab" aria-selected="false" aria-controls="property-placeholder" data-property="realism" title="拟真" aria-label="拟真">◒</button>
+   </nav>
+   <div class="property-content">
+   <div id="property-placeholder" role="tabpanel" aria-live="polite" hidden></div>
+   <div id="property-physics-panel" role="tabpanel" aria-labelledby="property-physics">
+   <div id="paper-properties">
+    <details id="material-panel" open><summary>纸张规格 · 普通打印纸</summary>
+     <form id="paper-form">
+      <label>宽度 mm <input id="paper-width" type="number" min="20" max="160" step="1" value="80" required></label>
+      <label>长度 mm <input id="paper-height" type="number" min="20" max="160" step="1" value="80" required></label>
+      <label>厚度 mm <input id="paper-thickness" type="number" min=".05" max="1" step=".01" value=".20" required></label>
+      <button type="submit">应用并重置纸张</button>
+     </form>
+    </details>
+    <details id="sim-panel" open><summary>仿真参数</summary>
+     <label class="choice"><input type="radio" name="release" value="hold" checked> 保持姿态</label>
+     <label class="choice"><input type="radio" name="release" value="relax"> 释放回弹</label>
+     <section id="fold-controls" hidden><label for="angle">目标角度 <output id="angle-value">0°</output></label><input id="angle" type="range" min="0" max="180" value="0"></section>
+    </details>
+   </div>
+   <div id="desk-properties" hidden><details open><summary>视口显示</summary><label class="choice"><input id="desk-visible" type="checkbox" checked> 显示工作台</label><label class="choice"><input type="checkbox" id="grid" checked> 工作台网格</label></details></div>
+   <details id="viewport-properties" open><summary>视口显示</summary><label class="choice"><input type="checkbox" id="wire"> 三角网格</label></details>
+   </div>
+   </div>
+  </section>
+  </div>
+
+ </aside>
+</main>
+<section id="workspace-preview" class="workspace-preview" hidden aria-labelledby="workspace-title">
+ <div><h1 id="workspace-title"></h1><p id="workspace-description"></p><small>敬请期待</small></div>
+</section>
+<footer><span id="status" role="status">正在启动仿真…</span><span id="metrics">—</span></footer>
+<div id="scene-menu" popover="manual" role="menu" aria-label="场景集合操作"></div>
+<dialog id="scene-rename" aria-labelledby="scene-rename-title">
+ <form method="dialog">
+  <label for="scene-name" id="scene-rename-title"></label>
+  <input id="scene-name" required maxlength="80" autocomplete="off">
+  <div><button type="button" id="scene-rename-cancel">取消</button><button type="submit">确定</button></div>
+ </form>
+</dialog>
+<script type="module" src="/src/main.js"></script>
+</body></html>
