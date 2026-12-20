@@ -1,8 +1,16 @@
 export type Vec3 = [number, number, number];
 export type Crease = { axis: 'x' | 'z'; at: number; moving: 1 | -1 };
-export type PaperConfig = { width: number; height: number; thickness: number; crease?: Crease };
+export type PaperMesh = { positions: Vec3[]; triangles: number[]; creases?: [number, number][]; bendSpans?: [number, number, number][] };
+export type PaperConfig = { width: number; height: number; thickness: number; crease?: Crease; mesh?: PaperMesh; floor?: number };
+export type PaperState = { positions: Vec3[]; velocities: Vec3[]; held: boolean; configuration?: string };
+
+export type PaperAttachment = {
+  source: PaperSolver; vertex: number; target: PaperSolver;
+  vertices: number[]; weights: number[]; offset: Vec3;
+};
+type StepContext = { before: Vec3[]; weight: (index:number)=>number; grip: {vertex:number;target:Vec3}|null; goal?: Vec3 };
 type Link = { a: number; b: number; length: number; lambda: number };
-type Hinge = { a: number; b: number; c: number; d: number; compliance: number; lambda: number };
+type Hinge = { a: number; b: number; c: number; d: number; compliance: number; lambda: number; restAngle: number };
 
 const dt = 1 / 120;
 const iterations = 32;
@@ -27,24 +35,31 @@ export class PaperSolver {
   readonly rest: Vec3[] = [];
   private readonly velocities: Vec3[] = [];
   private readonly links: Link[] = [];
-  private readonly bendSpans: [number, number, number][] = [];
+  private readonly bendSpans: {a:number;b:number;c:number;t:number}[] = [];
   private readonly hinges: Hinge[] = [];
   private readonly weights: number[] = [];
   private readonly fixed = new Set<number>();
+  readonly pins = new Map<number, Vec3>();
+  gravity: Vec3 = [0, -9810, 0];
+  projectContact?: (point: Vec3, vertex: number) => void;
   private grip: { vertex: number; target: Vec3 } | null = null;
   private held = false;
   readonly floor: number;
+  private readonly configuration: string;
   private readonly creaseContact?: { axis: 0|2; coordinate: number; moving: 1|-1; height: number; halfWidth: number; halfDepth: number };
 
   constructor(config: PaperConfig) {
-    this.floor=config.thickness/2;
+    this.floor=config.floor??config.thickness/2;
+    this.configuration=JSON.stringify(config);
     const c=config.crease;
     const xs=samples(config.width,c?.axis==='x'?c.at:undefined);
     const zs=samples(config.height,c?.axis==='z'?c.at:undefined);
-    for(const z of zs)for(const x of xs){
-      const p: Vec3=[x-config.width/2,this.floor,z-config.height/2];
+    const initial=config.mesh?.positions??zs.flatMap(z=>xs.map(x=>[x-config.width/2,config.thickness/2,z-config.height/2] as Vec3));
+    for(const point of initial){
+      const p: Vec3=[...point];
       this.rest.push(p);this.positions.push([...p]);this.velocities.push([0,0,0]);this.weights.push(0);
     }
+    const creaseEdges=new Set(config.mesh?.creases?.map(([a,b])=>a<b?`${a}:${b}`:`${b}:${a}`));
     const edges=new Map<string, {a:number;b:number;opposite:number}>();
     const triangle=(a:number,b:number,c:number)=>{
       this.triangles.push(a,b,c);
@@ -55,16 +70,19 @@ export class PaperSolver {
         const key=u<v?`${u}:${v}`:`${v}:${u}`, previous=edges.get(key);
         if(previous){
           const creaseAxis=config.crease?.axis==='x'?0:2;
-          const onCrease=config.crease && [u,v].every(i=>Math.abs(this.rest[i][creaseAxis]+(creaseAxis===0?config.width:config.height)/2-config.crease!.at)<1e-6);
+          const onCrease=creaseEdges.has(key) || config.crease && [u,v].every(i=>Math.abs(this.rest[i][creaseAxis]+(creaseAxis===0?config.width:config.height)/2-config.crease!.at)<1e-6);
           this.hinges.push({a:previous.a,b:previous.b,c:previous.opposite,d:w,
-            compliance:(onCrease?0.000035:0.000000025)*Math.pow(.2/config.thickness,3),lambda:0});
+            compliance:(onCrease?0.000035:0.000000025)*Math.pow(.2/config.thickness,3),lambda:0,
+            restAngle:config.mesh?this.dihedral(previous.a,previous.b,previous.opposite,w):0});
         }else{
           edges.set(key,{a:u,b:v,opposite:w});
           this.links.push({a:u,b:v,length:Math.hypot(...add(this.rest[u],this.rest[v],-1)),lambda:0});
         }
       }
     };
-    for(let z=0;z<zs.length-1;z++)for(let x=0;x<xs.length-1;x++){
+    if(config.mesh){
+      for(let i=0;i<config.mesh.triangles.length;i+=3)triangle(...config.mesh.triangles.slice(i,i+3) as [number,number,number]);
+    }else for(let z=0;z<zs.length-1;z++)for(let x=0;x<xs.length-1;x++){
       const a=z*xs.length+x,b=a+1,c=a+xs.length,d=c+1;
       triangle(a,c,b);triangle(b,c,d);
     }
@@ -75,16 +93,17 @@ export class PaperSolver {
         const origin=config.crease.at-(axis===0?config.width:config.height)/2;
         if((this.rest[a][axis]-origin)*(this.rest[c][axis]-origin)<-1e-8)return;
       }
-      this.bendSpans.push([a,b,c]);
+      this.bendSpans.push({a,b,c,t:Math.hypot(...add(this.rest[b],this.rest[a],-1))/Math.hypot(...add(this.rest[c],this.rest[a],-1))});
     };
-    for(let z=0;z<zs.length;z++)for(let x=0;x<xs.length;x++){
+    if(!config.mesh)for(let z=0;z<zs.length;z++)for(let x=0;x<xs.length;x++){
       const i=z*xs.length+x;
       for(const gap of [2,4]){
         if(x+2*gap<xs.length)addSpan(i,i+gap,i+2*gap);
         if(z+2*gap<zs.length)addSpan(i,i+gap*xs.length,i+2*gap*xs.length);
       }
     }
-    for(let i=0;i<this.weights.length;i++)this.weights[i]=1/this.weights[i];
+    for(const [a,b,c] of config.mesh?.bendSpans??[])addSpan(a,b,c);
+    for(let i=0;i<this.weights.length;i++)this.weights[i]=1/Math.max(1e-9,this.weights[i]);
     if(c){
       const axis=c.axis==='x'?0:2;
       const center=(axis===0?config.width:config.height)/2;
@@ -93,7 +112,45 @@ export class PaperSolver {
     }
   }
 
-  canGrab(vertex: number) { return !!this.positions[vertex]&&!this.fixed.has(vertex); }
+  packFrame() {
+    const frame=new Float64Array(this.positions.length*6);
+    this.positions.forEach((p,i)=>{
+      frame.set(p,i*6);
+      frame.set(this.velocities[i],i*6+3);
+    });
+    return frame;
+  }
+
+  applyFrame(frame: Float64Array) {
+    if(frame.length!==this.positions.length*6)return false;
+    for(let i=0;i<this.positions.length;i++)for(let axis=0;axis<3;axis++){
+      this.positions[i][axis]=frame[i*6+axis];
+      this.velocities[i][axis]=frame[i*6+3+axis];
+    }
+    return true;
+  }
+
+  getState(): PaperState {
+    return {positions:this.positions.map(p=>[...p]),velocities:this.velocities.map(v=>[...v]),held:this.held,configuration:this.configuration};
+  }
+
+  restoreState(state: PaperState) {
+    if(state.configuration!==undefined&&state.configuration!==this.configuration)return false;
+    if(state.positions.length!==this.positions.length || state.velocities.length!==this.positions.length)return false;
+    if([...state.positions,...state.velocities].some(p=>p.length!==3||p.some(v=>!Number.isFinite(v))))return false;
+    state.positions.forEach((p,i)=>{this.positions[i]=[...p];this.velocities[i]=[...state.velocities[i]];});
+    this.held=state.held;
+    return true;
+  }
+
+  private dihedral(a:number,b:number,c:number,d:number) {
+    const edge=add(this.rest[b],this.rest[a],-1);
+    const n=cross(edge,add(this.rest[c],this.rest[a],-1));
+    const m=cross(add(this.rest[d],this.rest[a],-1),edge);
+    return Math.atan2(dot(edge,cross(n,m))/Math.max(1e-12,Math.hypot(...edge)),dot(n,m));
+  }
+
+  canGrab(vertex: number) { return !!this.positions[vertex]&&!this.fixed.has(vertex)&&!this.pins.has(vertex); }
 
   grab(vertex: number, target: Vec3) {
     if(!this.canGrab(vertex))return;
@@ -123,10 +180,48 @@ export class PaperSolver {
     return target[1]<height-1e-5 ? height>this.floor?'paper':'table' : null;
   }
 
-  step() {
+  step() { PaperSolver.stepAll([this]); }
+
+  /** Interleave all bodies and glue constraints before updating velocities. */
+  static stepAll(solvers: PaperSolver[], attachments: PaperAttachment[] = []) {
+    const contexts=solvers.map(solver=>solver.beginStep());
+    const active=solvers.flatMap((solver,i)=>contexts[i]?[{solver,context:contexts[i]!}]:[]);
+    for(let pass=0;pass<iterations;pass++){
+      for(const {solver,context} of active)solver.solvePass(context);
+      for(const attachment of attachments)PaperSolver.solveAttachment(attachment);
+    }
+    for(const {solver,context} of active)solver.endStep(context);
+  }
+
+  private inverseMass(index:number) {
+    return this.held||this.fixed.has(index)||this.pins.has(index)?0:this.weights[index];
+  }
+
+  private static solveAttachment(attachment: PaperAttachment) {
+    const {source,vertex,target,vertices,weights,offset}=attachment;
+    const goal: Vec3=[...offset];
+    let denominator=source.inverseMass(vertex);
+    vertices.forEach((id,i)=>{
+      for(let axis=0;axis<3;axis++)goal[axis]+=target.positions[id][axis]*weights[i];
+      denominator+=target.inverseMass(id)*weights[i]*weights[i];
+    });
+    if(denominator<1e-12)return;
+    const correction=add(goal,source.positions[vertex],-1);
+    source.positions[vertex]=add(source.positions[vertex],correction,source.inverseMass(vertex)/denominator);
+    vertices.forEach((id,i)=>{
+      target.positions[id]=add(target.positions[id],correction,-target.inverseMass(id)*weights[i]/denominator);
+    });
+  }
+
+  private beginStep(): StepContext | undefined {
     if(this.held)return;
+    if(this.pins.size===this.positions.length){
+      for(const [i,target] of this.pins){this.positions[i]=[...target];this.velocities[i]=[0,0,0];}
+      return;
+    }
     const before=this.positions.map(p=>[...p] as Vec3);
-    const weight=(i:number)=>this.fixed.has(i)?0:this.weights[i];
+    const weight=(i:number)=>(this.fixed.has(i)||this.pins.has(i))?0:this.weights[i];
+    for(const [i,target] of this.pins)this.positions[i]=[...target];
     const grip=this.grip;
     let goal: Vec3 | undefined;
     if(grip){
@@ -136,41 +231,50 @@ export class PaperSolver {
     }
     for(let i=0;i<this.positions.length;i++){
       if(!weight(i))continue;
-      this.velocities[i][1]-=9810*dt;
+      for(let axis=0;axis<3;axis++)this.velocities[i][axis]+=this.gravity[axis]*dt;
       this.positions[i]=add(this.positions[i],this.velocities[i],dt);
     }
     for(const link of this.links)link.lambda=0;
     for(const hinge of this.hinges)hinge.lambda=0;
-    for(let pass=0;pass<iterations;pass++){
+    return {before,weight,grip,goal};
+  }
+
+  private solvePass({weight,grip,goal}: StepContext) {
       if(grip&&goal)this.positions[grip.vertex]=add(this.positions[grip.vertex],add(goal,this.positions[grip.vertex],-1),.85);
-      for(const link of this.links){
-        const {a,b,length}=link, delta=add(this.positions[a],this.positions[b],-1), size=Math.hypot(...delta);
-        const wa=weight(a),wb=weight(b),alpha=1e-9/(dt*dt);
-        if(wa+wb===0||size<1e-8)continue;
-        const change=(-(size-length)-alpha*link.lambda)/(wa+wb+alpha);
-        link.lambda+=change;
-        if(wa)this.positions[a]=add(this.positions[a],delta,wa*change/size);
-        if(wb)this.positions[b]=add(this.positions[b],delta,-wb*change/size);
-      }
-      for(const hinge of this.hinges)this.bend(hinge,weight);
-      for(const [a,b,c] of this.bendSpans){
-        const wa=weight(a),wb=weight(b),wc=weight(c);
-        const t=Math.hypot(...add(this.rest[b],this.rest[a],-1))/Math.hypot(...add(this.rest[c],this.rest[a],-1));
-        const first=1-t, denominator=wa*first*first+wb+wc*t*t;
-        if(!denominator)continue;
-        const linear=add(this.positions[a],add(this.positions[c],this.positions[a],-1),t);
-        const correction=add(linear,this.positions[b],-1);
-        const stiffness=.3/denominator;
-        if(wa)this.positions[a]=add(this.positions[a],correction,-wa*first*stiffness);
-        if(wb)this.positions[b]=add(this.positions[b],correction,wb*stiffness);
-        if(wc)this.positions[c]=add(this.positions[c],correction,-wc*t*stiffness);
-      }
-      for(let i=0;i<this.positions.length;i++){
-        if(this.fixed.has(i))continue;
-        const p=this.positions[i];
-        p[1]=Math.max(this.contactHeight(p),p[1]);
+    for(const link of this.links){
+      const {a,b,length}=link,pa=this.positions[a],pb=this.positions[b];
+      const dx=pa[0]-pb[0],dy=pa[1]-pb[1],dz=pa[2]-pb[2];
+      const size=Math.hypot(dx,dy,dz),wa=weight(a),wb=weight(b),alpha=1e-9/(dt*dt);
+      if(wa+wb===0||size<1e-8)continue;
+      const change=(-(size-length)-alpha*link.lambda)/(wa+wb+alpha);
+      link.lambda+=change;
+      const sa=wa*change/size,sb=wb*change/size;
+      if(wa){pa[0]+=dx*sa;pa[1]+=dy*sa;pa[2]+=dz*sa;}
+      if(wb){pb[0]-=dx*sb;pb[1]-=dy*sb;pb[2]-=dz*sb;}
+    }
+    for(const hinge of this.hinges)this.bend(hinge,weight);
+    for(const {a,b,c,t} of this.bendSpans){
+      const wa=weight(a),wb=weight(b),wc=weight(c),first=1-t;
+      const denominator=wa*first*first+wb+wc*t*t;
+      if(!denominator)continue;
+      const pa=this.positions[a],pb=this.positions[b],pc=this.positions[c];
+      const strength=.3/denominator;
+      for(let axis=0;axis<3;axis++){
+        const correction=(pa[axis]*first+pc[axis]*t-pb[axis])*strength;
+        if(wa)pa[axis]-=correction*wa*first;
+        if(wb)pb[axis]+=correction*wb;
+        if(wc)pc[axis]-=correction*wc*t;
       }
     }
+      for(let i=0;i<this.positions.length;i++){
+        if(!weight(i))continue;
+        const p=this.positions[i];
+        p[1]=Math.max(this.contactHeight(p),p[1]);
+        this.projectContact?.(p,i);
+      }
+  }
+
+  private endStep({before}: StepContext) {
     for(let i=0;i<this.positions.length;i++){
       const p=this.positions[i],velocity=add(p,before[i],-1).map(v=>v*.97/dt) as Vec3;
       if(p[1]<=this.contactHeight(p)+1e-7){velocity[0]*=.65;velocity[2]*=.65;velocity[1]=Math.max(0,velocity[1]);}
@@ -179,20 +283,31 @@ export class PaperSolver {
   }
 
   private bend(hinge: Hinge, weight: (i:number)=>number) {
-    const {a,b,c,d}=hinge, p=this.positions[a], edge=add(this.positions[b],p,-1);
-    const u=add(this.positions[c],p,-1), v=add(this.positions[d],p,-1);
-    const n=cross(edge,u), m=cross(v,edge), ee=dot(edge,edge), nn=dot(n,n), mm=dot(m,m);
+    const {a,b,c,d}=hinge;
+    const pa=this.positions[a],pb=this.positions[b],pc=this.positions[c],pd=this.positions[d];
+    const ex=pb[0]-pa[0],ey=pb[1]-pa[1],ez=pb[2]-pa[2];
+    const ux=pc[0]-pa[0],uy=pc[1]-pa[1],uz=pc[2]-pa[2];
+    const vx=pd[0]-pa[0],vy=pd[1]-pa[1],vz=pd[2]-pa[2];
+    const nx=ey*uz-ez*uy,ny=ez*ux-ex*uz,nz=ex*uy-ey*ux;
+    const mx=vy*ez-vz*ey,my=vz*ex-vx*ez,mz=vx*ey-vy*ex;
+    const ee=ex*ex+ey*ey+ez*ez,nn=nx*nx+ny*ny+nz*nz,mm=mx*mx+my*my+mz*mz;
     if(Math.min(ee,nn,mm)<1e-10)return;
     const len=Math.sqrt(ee);
-    const angle=Math.atan2(dot(edge,cross(n,m))/len,dot(n,m));
-    const gc=add([0,0,0],n,-len/nn), gd=add([0,0,0],m,-len/mm);
-    const sc=dot(u,edge)/ee,sd=dot(v,edge)/ee;
-    const gb=add(add([0,0,0],gc,-sc),gd,-sd),ga=add(add([0,0,0],gc,sc-1),gd,sd-1);
-    const gradients=[ga,gb,gc,gd], ids=[a,b,c,d], alpha=hinge.compliance/(dt*dt);
-    const denominator=ids.reduce((sum,id,i)=>sum+weight(id)*dot(gradients[i],gradients[i]),alpha);
-    const change=(-angle-alpha*hinge.lambda)/denominator;
+    const angle=Math.atan2((ex*(ny*mz-nz*my)+ey*(nz*mx-nx*mz)+ez*(nx*my-ny*mx))/len,nx*mx+ny*my+nz*mz);
+    const cx=-len/nn*nx,cy=-len/nn*ny,cz=-len/nn*nz;
+    const dx=-len/mm*mx,dy=-len/mm*my,dz=-len/mm*mz;
+    const sc=(ux*ex+uy*ey+uz*ez)/ee,sd=(vx*ex+vy*ey+vz*ez)/ee;
+    const bx=-cx*sc-dx*sd,by=-cy*sc-dy*sd,bz=-cz*sc-dz*sd;
+    const ax=cx*(sc-1)+dx*(sd-1),ay=cy*(sc-1)+dy*(sd-1),az=cz*(sc-1)+dz*(sd-1);
+    const wa=weight(a),wb=weight(b),wc=weight(c),wd=weight(d),alpha=hinge.compliance/(dt*dt);
+    const denominator=alpha+wa*(ax*ax+ay*ay+az*az)+wb*(bx*bx+by*by+bz*bz)+wc*(cx*cx+cy*cy+cz*cz)+wd*(dx*dx+dy*dy+dz*dz);
+    const error=Math.atan2(Math.sin(angle-hinge.restAngle),Math.cos(angle-hinge.restAngle));
+    const change=(-error-alpha*hinge.lambda)/denominator;
     hinge.lambda+=change;
-    ids.forEach((id,i)=>{const w=weight(id);if(w)this.positions[id]=add(this.positions[id],gradients[i],w*change);});
+    if(wa){pa[0]+=ax*wa*change;pa[1]+=ay*wa*change;pa[2]+=az*wa*change;}
+    if(wb){pb[0]+=bx*wb*change;pb[1]+=by*wb*change;pb[2]+=bz*wb*change;}
+    if(wc){pc[0]+=cx*wc*change;pc[1]+=cy*wc*change;pc[2]+=cz*wc*change;}
+    if(wd){pd[0]+=dx*wd*change;pd[1]+=dy*wd*change;pd[2]+=dz*wd*change;}
   }
 
   metrics() {

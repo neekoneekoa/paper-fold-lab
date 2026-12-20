@@ -1,4 +1,4 @@
-export function bindSceneMenu({outliner,menu,dialog,paperVisible,pickPaper,onPaperRename}){
+export function bindSceneMenu({outliner,menu,dialog,paperVisible,pickPaper,onPaperRename,canEdit=()=>true}){
   const root=outliner.querySelector('[data-scene-node="project"]');
   const nameInput=dialog.querySelector('input');
   const nameLabel=dialog.querySelector('label');
@@ -12,6 +12,7 @@ export function bindSceneMenu({outliner,menu,dialog,paperVisible,pickPaper,onPap
   }
 
   function rename(row,label){
+    if(!canEdit())return;
     renameRow=row;
     nameLabel.textContent=label;
     nameInput.value=row.textContent;
@@ -23,6 +24,7 @@ export function bindSceneMenu({outliner,menu,dialog,paperVisible,pickPaper,onPap
 
   dialog.querySelector('form').onsubmit=event=>{
     event.preventDefault();
+    if(!canEdit()){dialog.close();return;}
     const name=nameInput.value.trim();
     if(!name){
       nameInput.setCustomValidity('请输入名称。');
@@ -56,16 +58,22 @@ export function bindSceneMenu({outliner,menu,dialog,paperVisible,pickPaper,onPap
     const branch=row.parentElement;
     switch(row.dataset.sceneNode){
       case 'project':
-        return [['重命名项目',()=>rename(row,'项目名称')],...treeActions(branch,'展开全部页面和分组','折叠全部页面和分组')];
+        return [...(canEdit()?[['重命名项目',()=>rename(row,'项目名称')]]:[]),...treeActions(branch,'展开全部页面和分组','折叠全部页面和分组')];
       case 'page':
-        return [['重命名页面',()=>rename(row,'页面名称')],...treeActions(branch,'展开本页分组','折叠本页分组')];
+        return [...(canEdit()?[['重命名页面',()=>rename(row,'页面名称')]]:[]),...treeActions(branch,'展开本页分组','折叠本页分组')];
       case 'group':
         return [[branch.open?'折叠分组':'展开分组',()=>branch.open=!branch.open]];
       case 'paper':
         return [
           ['查看属性',pickPaper],
-          ['重命名纸张',()=>rename(row,'纸张名称')],
+          ...(canEdit()?[['重命名纸张',()=>rename(row,'纸张名称')]]:[]),
           [paperVisible.checked?'隐藏纸张':'显示纸张',()=>paperVisible.click()],
+        ];
+      case 'mechanism':
+        return [
+          ['查看属性',()=>row.click()],
+          ...(canEdit()?[['重命名机构',()=>rename(row,'机构名称')]]:[]),
+          [branch.querySelector('input').checked?'隐藏机构':'显示机构',()=>branch.querySelector('input').click()],
         ];
     }
   }

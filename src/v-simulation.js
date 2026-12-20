@@ -1,1 +1,460 @@
-aW1wb3J0ICogYXMgVEhSRUUgZnJvbSAndGhyZWUnOwppbXBvcnQgeyBPcmJpdENvbnRyb2xzIH0gZnJvbSAndGhyZWUvYWRkb25zL2NvbnRyb2xzL09yYml0Q29udHJvbHMuanMnOwoKY29uc3QgcGFwZXJDb2xvciA9ICcjZmZmM2RmJzsKCmV4cG9ydCBmdW5jdGlvbiBvcGVuVk1lY2hhbmlzbVNpbXVsYXRpb24oaG9zdCwgbWluaW1hcCwgYXhpcywge3dpZHRoPTkwLGhlaWdodD04MCx0aGlja25lc3M9LjJ9PXt9LCByZXBvcnQ9KCk9Pnt9LCBtZXRyaWM9KCk9Pnt9KXsKICBjb25zdCByZW5kZXJlcj1uZXcgVEhSRUUuV2ViR0xSZW5kZXJlcih7YW50aWFsaWFzOnRydWV9KTsKICBjb25zdCBjYW52YXM9cmVuZGVyZXIuZG9tRWxlbWVudDsKICBjYW52YXMuY2xhc3NOYW1lPSdiZW5jaC1zaW0tY2FudmFzJzsKICBjYW52YXMuc2V0QXR0cmlidXRlKCdhcmlhLWxhYmVsJywnVuWei+eri+S9k+e6uOacuuaehOS7v+ecnycpOwogIGhvc3QuYXBwZW5kKGNhbnZhcyk7CiAgcmVuZGVyZXIuc2V0UGl4ZWxSYXRpbyhNYXRoLm1pbihkZXZpY2VQaXhlbFJhdGlvLDIpKTsKCiAgY29uc3Qgc2NlbmU9bmV3IFRIUkVFLlNjZW5lKCk7CiAgc2NlbmUuYmFja2dyb3VuZD1uZXcgVEhSRUUuQ29sb3IoJyMyMjJhNDInKTsKICBzY2VuZS5mb2c9bmV3IFRIUkVFLkZvZygnIzIyMmE0MicsMTgwLDUyMCk7CiAgY29uc3QgY2FtZXJhPW5ldyBUSFJFRS5QZXJzcGVjdGl2ZUNhbWVyYSg0MiwxLC4xLDI0MDApOwogIGNhbWVyYS5wb3NpdGlvbi5zZXQoMTQwLDEyMCwxNTApOwogIGNvbnN0IG9yYml0PW5ldyBPcmJpdENvbnRyb2xzKGNhbWVyYSxjYW52YXMpOwogIG9yYml0Lm1vdXNlQnV0dG9ucy5MRUZUPW51bGw7CiAgb3JiaXQubW91c2VCdXR0b25zLlJJR0hUPVRIUkVFLk1PVVNFLlJPVEFURTsKICBvcmJpdC51cGRhdGUoKTsKCiAgc2NlbmUuYWRkKG5ldyBUSFJFRS5IZW1pc3BoZXJlTGlnaHQoJyNmZmY4ZTknLCcjNjc4MzdhJywyLjQpKTsKICBjb25zdCBsaWdodD1uZXcgVEhSRUUuRGlyZWN0aW9uYWxMaWdodCgnI2ZmZmZmZicsMi4yKTsKICBsaWdodC5wb3NpdGlvbi5zZXQoLTgwLDE3MCw5MCk7CiAgc2NlbmUuYWRkKGxpZ2h0KTsKCiAgY29uc3QgdGFibGU9bmV3IFRIUkVFLk1lc2gobmV3IFRIUkVFLlBsYW5lR2VvbWV0cnkoNjIwLDYyMCksbmV3IFRIUkVFLk1lc2hCYXNpY01hdGVyaWFsKHtjb2xvcjonIzM0NDE1Zid9KSk7CiAgdGFibGUucm90YXRpb24ueD0tTWF0aC5QSS8yOwogIHRhYmxlLnBvc2l0aW9uLnk9LS4xMjsKICBzY2VuZS5hZGQodGFibGUpOwogIGNvbnN0IGRlc2s9bmV3IFRIUkVFLkdyaWRIZWxwZXIoNjAwLDYwLCcjODE5MmI2JywnIzRhNTk3YicpOwogIHNjZW5lLmFkZChkZXNrKTsKCiAgY29uc3QgcGFuZWxNYXRlcmlhbD1uZXcgVEhSRUUuTWVzaFN0YW5kYXJkTWF0ZXJpYWwoe2NvbG9yOnBhcGVyQ29sb3Iscm91Z2huZXNzOi44MixtZXRhbG5lc3M6MCxzaWRlOlRIUkVFLkRvdWJsZVNpZGV9KTsKICBjb25zdCBlZGdlTWF0ZXJpYWw9bmV3IFRIUkVFLk1lc2hTdGFuZGFyZE1hdGVyaWFsKHtjb2xvcjonI2Q2YmRhNicscm91Z2huZXNzOi45LHNpZGU6VEhSRUUuRG91YmxlU2lkZX0pOwogIGNvbnN0IGxlZnQ9bmV3IFRIUkVFLkdyb3VwKCk7CiAgY29uc3QgcmlnaHQ9bmV3IFRIUkVFLkdyb3VwKCk7CiAgY29uc3QgbGVmdFBhbmVsPW5ldyBUSFJFRS5NZXNoKG5ldyBUSFJFRS5Cb3hHZW9tZXRyeSh3aWR0aCx0aGlja25lc3MsaGVpZ2h0KSxwYW5lbE1hdGVyaWFsKTsKICBjb25zdCByaWdodFBhbmVsPW5ldyBUSFJFRS5NZXNoKG5ldyBUSFJFRS5Cb3hHZW9tZXRyeSh3aWR0aCx0aGlja25lc3MsaGVpZ2h0KSxwYW5lbE1hdGVyaWFsKTsKICBsZWZ0UGFuZWwucG9zaXRpb24ueD13aWR0aC8yOwogIHJpZ2h0UGFuZWwucG9zaXRpb24ueD0td2lkdGgvMjsKICBsZWZ0LmFkZChsZWZ0UGFuZWwpOwogIHJpZ2h0LmFkZChyaWdodFBhbmVsKTsKICBzY2VuZS5hZGQobGVmdCxyaWdodCk7CiAgY29uc3Qgc3BpbmU9bmV3IFRIUkVFLk1lc2gobmV3IFRIUkVFLkJveEdlb21ldHJ5KHRoaWNrbmVzcyoyLGhlaWdodCouMDM1LGhlaWdodCksZWRnZU1hdGVyaWFsKTsKICBzcGluZS5wb3NpdGlvbi5zZXQoMCx0aGlja25lc3MvMiwtaGVpZ2h0Ki4wMzUpOwogIHNjZW5lLmFkZChzcGluZSk7CgogIGNvbnN0IG1hcFJlbmRlcmVyPW5ldyBUSFJFRS5XZWJHTFJlbmRlcmVyKHthbnRpYWxpYXM6dHJ1ZX0pOwogIG1pbmltYXAuYXBwZW5kKG1hcFJlbmRlcmVyLmRvbUVsZW1lbnQpOwogIGNvbnN0IGV4dGVudD1NYXRoLm1heCh3aWR0aCxoZWlnaHQpKjEuMjsKICBjb25zdCBtYXBDYW1lcmE9bmV3IFRIUkVFLk9ydGhvZ3JhcGhpY0NhbWVyYSgtZXh0ZW50LGV4dGVudCxleHRlbnQsLWV4dGVudCwuMSwxNjAwKTsKICBtYXBDYW1lcmEucG9zaXRpb24uc2V0KDEyMCwxNzAsMTMwKTsKICBtYXBDYW1lcmEubG9va0F0KDAsMCwwKTsKCiAgY29uc3QgYXhpc0NhbnZhcz1heGlzLnF1ZXJ5U2VsZWN0b3IoJ2NhbnZhcycpOwogIGNvbnN0IGF4aXNDb250ZXh0PWF4aXNDYW52YXMuZ2V0Q29udGV4dCgnMmQnKTsKICBjb25zdCBkaXJlY3Rpb25zPVsKICAgIHtrZXk6J3gnLHZlY3RvcjpuZXcgVEhSRUUuVmVjdG9yMygxLDAsMCksY29sb3I6JyNmZjgyOTEnfSwKICAgIHtrZXk6J3knLHZlY3RvcjpuZXcgVEhSRUUuVmVjdG9yMygwLDAsLTEpLGNvbG9yOicjYThkYzhiJ30sCiAgICB7a2V5Oid6Jyx2ZWN0b3I6bmV3IFRIUkVFLlZlY3RvcjMoMCwxLDApLGNvbG9yOicjOGNiYWZmJ30sCiAgXS5tYXAoaXRlbT0+KHsuLi5pdGVtLGJ1dHRvbjpheGlzLnF1ZXJ5U2VsZWN0b3IoJ1tkYXRhLXZpZXc9JytpdGVtLmtleSsnXScpfSkpOwogIGxldCBtYXBWaXNpYmxlPXRydWU7CiAgbGV0IHByZXZpb3VzUG9zZT0nJzsKICBsZXQgcHJvZ3Jlc3M9MjU7CgogIGZ1bmN0aW9uIHJlbmRlcigpewogICAgcmVuZGVyZXIucmVuZGVyKHNjZW5lLGNhbWVyYSk7CiAgICBjb25zdCBwb3NlPWNhbWVyYS5xdWF0ZXJuaW9uLnRvQXJyYXkoKS5qb2luKCk7CiAgICBpZihwb3NlPT09cHJldmlvdXNQb3NlKXJldHVybjsKICAgIHByZXZpb3VzUG9zZT1wb3NlOwogICAgY29uc3QgaW52ZXJzZT1jYW1lcmEucXVhdGVybmlvbi5jbG9uZSgpLmludmVydCgpOwogICAgYXhpc0NvbnRleHQuY2xlYXJSZWN0KDAsMCw4OCw4OCk7CiAgICBmb3IoY29uc3Qge3ZlY3Rvcixjb2xvcixidXR0b259IG9mIGRpcmVjdGlvbnMpewogICAgICBjb25zdCBwcm9qZWN0ZWQ9dmVjdG9yLmNsb25lKCkuYXBwbHlRdWF0ZXJuaW9uKGludmVyc2UpOwogICAgICBjb25zdCB4PTQ0K3Byb2plY3RlZC54KjMyOwogICAgICBjb25zdCB5PTQ0LXByb2plY3RlZC55KjMyOwogICAgICBheGlzQ29udGV4dC5zdHJva2VTdHlsZT1jb2xvcjsKICAgICAgYXhpc0NvbnRleHQuYmVnaW5QYXRoKCk7CiAgICAgIGF4aXNDb250ZXh0Lm1vdmVUbyg0NCw0NCk7CiAgICAgIGF4aXNDb250ZXh0LmxpbmVUbyh4LHkpOwogICAgICBheGlzQ29udGV4dC5zdHJva2UoKTsKICAgICAgYnV0dG9uLnN0eWxlLmxlZnQ9eCsncHgnOwogICAgICBidXR0b24uc3R5bGUudG9wPXkrJ3B4JzsKICAgICAgYnV0dG9uLnN0eWxlLnpJbmRleD1TdHJpbmcoTWF0aC5yb3VuZCgocHJvamVjdGVkLnorMSkqMTApKzEpOwogICAgfQogIH0KICBmdW5jdGlvbiByZW5kZXJNYXAoKXsKICAgIGlmKCFtYXBWaXNpYmxlKXJldHVybjsKICAgIGNvbnN0IHc9bWluaW1hcC5jbGllbnRXaWR0aCxoPW1pbmltYXAuY2xpZW50SGVpZ2h0OwogICAgaWYoIXd8fCFoKXJldHVybjsKICAgIGlmKG1hcFJlbmRlcmVyLmRvbUVsZW1lbnQud2lkdGghPT13fHxtYXBSZW5kZXJlci5kb21FbGVtZW50LmhlaWdodCE9PWgpewogICAgICBtYXBSZW5kZXJlci5zZXRTaXplKHcsaCxmYWxzZSk7CiAgICAgIG1hcENhbWVyYS5sZWZ0PS1leHRlbnQqdy9oOwogICAgICBtYXBDYW1lcmEucmlnaHQ9ZXh0ZW50KncvaDsKICAgICAgbWFwQ2FtZXJhLnVwZGF0ZVByb2plY3Rpb25NYXRyaXgoKTsKICAgIH0KICAgIG1hcFJlbmRlcmVyLnJlbmRlcihzY2VuZSxtYXBDYW1lcmEpOwogIH0KICBmdW5jdGlvbiBzZXRQcm9ncmVzcyh2YWx1ZSl7CiAgICBwcm9ncmVzcz1NYXRoLm1heCgwLE1hdGgubWluKDEwMCxOdW1iZXIodmFsdWUpKSk7CiAgICBjb25zdCBhbmdsZT1wcm9ncmVzcy8xMDAqTWF0aC5QSTsKICAgIHJpZ2h0LnJvdGF0aW9uLno9LWFuZ2xlOwogICAgcmVwb3J0KHByb2dyZXNzPT09MD8n5py65p6E5bey5ZCI5LiK44CCJzpwcm9ncmVzcz09PTEwMD8n5py65p6E5bey5a6M5YWo57+75byA44CCJzon5q2j5Zyo57+75byA56uL5L2T57q45py65p6E44CCJyk7CiAgICByZW5kZXIoKTsKICAgIHJlbmRlck1hcCgpOwogIH0KICBjb25zdCByZXNpemU9bmV3IFJlc2l6ZU9ic2VydmVyKCgpPT57CiAgICBjb25zdCB3PWhvc3QuY2xpZW50V2lkdGgsaD1ob3N0LmNsaWVudEhlaWdodDsKICAgIGlmKCF3fHwhaClyZXR1cm47CiAgICByZW5kZXJlci5zZXRTaXplKHcsaCxmYWxzZSk7CiAgICBjYW1lcmEuYXNwZWN0PXcvaDsKICAgIGNhbWVyYS51cGRhdGVQcm9qZWN0aW9uTWF0cml4KCk7CiAgICByZW5kZXIoKTsKICAgIHJlbmRlck1hcCgpOwogIH0pOwogIHJlc2l6ZS5vYnNlcnZlKGhvc3QpOwogIG9yYml0LmFkZEV2ZW50TGlzdGVuZXIoJ2NoYW5nZScsKCk9PntyZW5kZXIoKTtyZW5kZXJNYXAoKTt9KTsKICBvcmJpdC5hZGRFdmVudExpc3RlbmVyKCdzdGFydCcsKCk9PmNhbnZhcy5jbGFzc0xpc3QuYWRkKCdvcmJpdGluZycpKTsKICBvcmJpdC5hZGRFdmVudExpc3RlbmVyKCdlbmQnLCgpPT5jYW52YXMuY2xhc3NMaXN0LnJlbW92ZSgnb3JiaXRpbmcnKSk7CiAgc2V0UHJvZ3Jlc3MocHJvZ3Jlc3MpOwoKICByZXR1cm4gewogICAgc2V0UHJvZ3Jlc3MsCiAgICBzZXREaXNwbGF5KHtkZXNrOnNob3dEZXNrPXRydWUsZ3JpZDpzaG93R3JpZD10cnVlLG1hcD10cnVlfSl7CiAgICAgIHRhYmxlLnZpc2libGU9ZGVzazsKICAgICAgZGVzay52aXNpYmxlPWRlc2smJmdyaWQ7CiAgICAgIG1hcFZpc2libGU9bWFwOwogICAgICByZW5kZXIoKTsKICAgICAgcmVuZGVyTWFwKCk7CiAgICB9LAogICAgc2V0Vmlldyh2aWV3KXsKICAgICAgY29uc3Qgb2Zmc2V0PXZpZXc9PT0ndG9wJ3x8dmlldz09PSd6Jz9bMCwyMjAsLjAxXTp2aWV3PT09J3gnP1syMjAsMCwwXTp2aWV3PT09J3knP1swLDAsLTIyMF06dmlldz09PSdzaWRlJz9bMCwyMCwyMjBdOlsxNDAsMTIwLDE1MF07CiAgICAgIGNhbWVyYS5wb3NpdGlvbi5zZXQoLi4ub2Zmc2V0KTsKICAgICAgb3JiaXQudGFyZ2V0LnNldCgwLDAsMCk7CiAgICAgIG9yYml0LnVwZGF0ZSgpOwogICAgICByZW5kZXIoKTsKICAgICAgcmVuZGVyTWFwKCk7CiAgICB9LAogICAgY2FuY2VsRHJhZygpe3JldHVybiBmYWxzZTt9LAogICAgY2xvc2UoKXsKICAgICAgcmVzaXplLmRpc2Nvbm5lY3QoKTsKICAgICAgb3JiaXQuZGlzcG9zZSgpOwogICAgICBsZWZ0UGFuZWwuZ2VvbWV0cnkuZGlzcG9zZSgpOwogICAgICByaWdodFBhbmVsLmdlb21ldHJ5LmRpc3Bvc2UoKTsKICAgICAgcGFuZWxNYXRlcmlhbC5kaXNwb3NlKCk7CiAgICAgIGVkZ2VNYXRlcmlhbC5kaXNwb3NlKCk7CiAgICAgIHNwaW5lLmdlb21ldHJ5LmRpc3Bvc2UoKTsKICAgICAgc3BpbmUubWF0ZXJpYWwuZGlzcG9zZSgpOwogICAgICBkZXNrLmdlb21ldHJ5LmRpc3Bvc2UoKTsKICAgICAgZGVzay5tYXRlcmlhbC5kaXNwb3NlKCk7CiAgICAgIHRhYmxlLmdlb21ldHJ5LmRpc3Bvc2UoKTsKICAgICAgdGFibGUubWF0ZXJpYWwuZGlzcG9zZSgpOwogICAgICByZW5kZXJlci5kaXNwb3NlKCk7CiAgICAgIHJlbmRlcmVyLmZvcmNlQ29udGV4dExvc3MoKTsKICAgICAgY2FudmFzLnJlbW92ZSgpOwogICAgICBtYXBSZW5kZXJlci5kaXNwb3NlKCk7CiAgICAgIG1hcFJlbmRlcmVyLmZvcmNlQ29udGV4dExvc3MoKTsKICAgICAgbWFwUmVuZGVyZXIuZG9tRWxlbWVudC5yZW1vdmUoKTsKICAgIH0sCiAgfTsKfQo=
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createVFold } from './v-fold.js';
+import { createPhysicalPage } from './physical-page.js';
+import BookWorker from './book-worker.js?worker&inline';
+import { mechanismProperties,vFoldForms } from './mechanism-properties.js';
+
+const paperColor='#fff3df';
+
+function makePageTexture(page){
+  const canvas=document.createElement('canvas');
+  canvas.width=900;
+  canvas.height=640;
+  const context=canvas.getContext('2d');
+  context.fillStyle=paperColor;
+  context.fillRect(0,0,canvas.width,canvas.height);
+  context.fillStyle='#81768d';
+  context.font='24px "Microsoft YaHei", sans-serif';
+  context.textAlign='right';
+  context.fillText(page.name??String(page.number),850,595,700);
+  const texture=new THREE.CanvasTexture(canvas);
+  texture.colorSpace=THREE.SRGBColorSpace;
+  return texture;
+}
+
+export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,thickness=.2,pages=[],onPageChange=()=>{},onMetric=()=>{}}={},report=()=>{}){
+  const renderer=new THREE.WebGLRenderer({antialias:true});
+  const canvas=renderer.domElement;
+  canvas.className='bench-sim-canvas';
+  canvas.setAttribute('aria-label','立体书仿真');
+  host.append(canvas);
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color('#222a42');
+  scene.fog=new THREE.Fog('#222a42',180,520);
+  const camera=new THREE.PerspectiveCamera(42,1,.1,2400);
+  camera.position.set(140,120,150);
+  const orbit=new OrbitControls(camera,canvas);
+  orbit.mouseButtons.LEFT=null;
+  orbit.mouseButtons.RIGHT=THREE.MOUSE.ROTATE;
+  orbit.update();
+  scene.add(new THREE.HemisphereLight('#fff8e9','#67837a',2.4));
+  const light=new THREE.DirectionalLight('#ffffff',2.2);
+  light.position.set(-80,170,90);
+  scene.add(light);
+
+  const table=new THREE.Mesh(new THREE.PlaneGeometry(620,620),new THREE.MeshBasicMaterial({color:'#34415f'}));
+  table.rotation.x=-Math.PI/2;
+  table.position.y=-.12;
+  scene.add(table);
+  const desk=new THREE.GridHelper(600,60,'#8192b6','#4a597b');
+  scene.add(desk);
+
+  const edgeMaterial=new THREE.MeshStandardMaterial({color:'#d6bda6',roughness:.9,side:THREE.DoubleSide});
+  const physicalPages=[];
+  const coverMaterial=new THREE.MeshStandardMaterial({map:makePageTexture({number:'封面',objects:[]}),roughness:.86,side:THREE.DoubleSide});
+  const pageMeshes=[];
+  const pageMaterials=[];
+  const pageNames=[];
+  const objectMaterial=new THREE.MeshStandardMaterial({color:'#f1d6e8',roughness:.86,side:THREE.DoubleSide});
+  const objectMeshes=[];
+  const mechanisms=[];
+  let wireframe=false;
+  function syncPageObjects(page,index){
+    const hinge=pageMeshes[index];
+    const signature=JSON.stringify(page.objects.map(data=>[data.id,data.type,data.width,data.height,data.thickness,data.visible,data.properties]));
+    if(hinge.userData.objectSignature===signature){
+      page.objects.forEach((data,objectIndex)=>{
+        const item=mechanisms.find(item=>item.page===index&&item.objectIndex===objectIndex);
+        if(item){item.visible=data.visible;item.fold.mesh.name=data.name;}
+        const object=hinge.children.find(child=>child.userData.objectIndex===objectIndex);
+        if(object){object.visible=data.visible;object.name=data.name;}
+      });
+      return;
+    }
+    hinge.userData.objectSignature=signature;
+    const previous=new Map();
+    for(const item of mechanisms.filter(item=>item.page===index))previous.set(item.key,item.fold.getState());
+    for(const object of hinge.children.slice(1))previous.set(object.userData.key,object.userData.physical.getState());
+    const sheetDepth=page.objects.reduce((sum,data)=>sum+(!vFoldForms[data.type]&&data.visible?data.thickness:0),0);
+    hinge.children[0].position.y=-sheetDepth;
+    let sheetOffset=0;
+    for(const object of hinge.children.slice(1)){
+      physicalPages.splice(physicalPages.indexOf(object.userData.physical),1);
+      object.geometry.dispose();
+      objectMeshes.splice(objectMeshes.indexOf(object),1);
+      hinge.remove(object);
+    }
+    for(let i=mechanisms.length-1;i>=0;i--){
+      const item=mechanisms[i];
+      if(item.page!==index)continue;
+      scene.remove(item.fold.mesh);
+      item.fold.dispose();
+      mechanisms.splice(i,1);
+    }
+    page.objects.forEach((data,objectIndex)=>{
+      const key=JSON.stringify([data.id??objectIndex,data.type,data.width,data.height,data.thickness,data.properties]);
+      if(vFoldForms[data.type]){
+        const fold=createVFold(width,height,thickness,objectIndex,data.properties,vFoldForms[data.type].shape);
+        if(previous.has(key))fold.restoreState(previous.get(key));
+        fold.mesh.name=data.name;
+        fold.setWireframe(wireframe);
+        scene.add(fold.mesh);
+        mechanisms.push({fold,type:data.type,page:index,objectIndex,key,visible:data.visible,properties:mechanismProperties(data.properties)});
+      }else{
+        const physical=createPhysicalPage(data.width,data.height,data.thickness,objectMaterial);
+        const object=physical.mesh;
+        object.userData={physical,key,objectIndex};
+        physical.key=`object:${index}:${key}`;
+        physicalPages.push(physical);
+        if(previous.has(key))physical.restoreState(previous.get(key));
+        object.position.set(width*.5,-sheetOffset,0);
+        object.visible=data.visible;
+        if(data.visible)sheetOffset+=data.thickness;
+        object.name=data.name;
+        hinge.add(object);
+        objectMeshes.push(object);
+      }
+    });
+  }
+  const pageNumbers=pages.length?pages:Array.from({length:10},(_,index)=>({number:index+1,objects:[]}));
+  const pageSpacing=Math.max(...pageNumbers.map(page=>thickness+
+    page.objects.reduce((sum,data)=>sum+(!vFoldForms[data.type]?data.thickness:0),0)))+.04;
+  for(const page of pageNumbers){
+    const texture=makePageTexture(page);
+    const face=new THREE.MeshStandardMaterial({map:texture,roughness:.86,metalness:0,side:THREE.DoubleSide});
+    const physical=createPhysicalPage(width,height,thickness,face);
+    const mesh=physical.mesh;
+    mesh.userData.physical=physical;
+    physical.key=`page:${pageMeshes.length}`;
+    physicalPages.push(physical);
+    mesh.position.x=width/2;
+    // Render the physical midsurface; thickness controls stiffness and page spacing.
+    mesh.position.y=0;
+    const hinge=new THREE.Group();
+    hinge.position.y=thickness*(pageNumbers.length-page.number)*.42;
+    hinge.add(mesh);
+    scene.add(hinge);
+    pageMeshes.push(hinge);
+    pageMaterials.push(face);
+    pageNames.push(page.name??String(page.number));
+  }
+  pageNumbers.forEach(syncPageObjects);
+  const leftPhysical=createPhysicalPage(width,height,thickness,coverMaterial);
+  const leftPage=leftPhysical.mesh;
+  leftPage.userData.physical=leftPhysical;
+  leftPhysical.key='left-support';
+  physicalPages.push(leftPhysical);
+  leftPage.position.set(-width/2,thickness/2,0);
+  scene.add(leftPage);
+  const spine=new THREE.Mesh(new THREE.BoxGeometry(thickness*2,height*.035,height),edgeMaterial);
+  spine.position.set(0,thickness/2,0);
+  scene.add(spine);
+
+  const mapRenderer=new THREE.WebGLRenderer({antialias:true});
+  minimap.append(mapRenderer.domElement);
+  const extent=Math.max(width,height)*1.2;
+  const mapCamera=new THREE.OrthographicCamera(-extent,extent,extent,-extent,.1,1600);
+  mapCamera.position.set(120,170,130);
+  mapCamera.lookAt(0,0,0);
+  const axisCanvas=axis.querySelector('canvas');
+  const axisContext=axisCanvas.getContext('2d');
+  const directions=[
+    {key:'x',vector:new THREE.Vector3(1,0,0),color:'#d5d8e2'},
+    {key:'y',vector:new THREE.Vector3(0,0,-1),color:'#a8dc8b'},
+    {key:'z',vector:new THREE.Vector3(0,1,0),color:'#8cbaff'},
+  ].map(item=>({...item,button:axis.querySelector('[data-view='+item.key+']')}));
+  let mapVisible=true;
+  let previousPose='';
+  let progress=50;
+  let currentPage=1;
+  let turning=false;
+  let turningPage=-1;
+  let animationFrame;
+  let closed=false;
+  const physicsWorker=new BookWorker();
+  let physicsRevision=0,physicsQueued=false,rebuildPhysics=false,pendingPhysicsState;
+  let lastMapTime=0,receivedFrames=0;
+
+  function physicsPose(){
+    return {targets:pageMeshes.map(page=>page.userData.targetAngle),
+      heights:pageMeshes.map(page=>page.position.y),leftHeight:leftPage.position.y,currentPage,turningPage};
+  }
+  function physicsScene(){
+    const bodies=[];
+    for(const [index,page] of pageMeshes.entries())for(const object of page.children){
+      const physical=object.userData.physical;
+      bodies.push({key:physical.key,config:physical.config,page:index,position:object.position.toArray(),visible:object.visible});
+    }
+    bodies.push({key:leftPhysical.key,config:leftPhysical.config,page:null,position:[-width/2,0,0],visible:true});
+    return {width,thickness,bodies,pose:physicsPose(),state:pendingPhysicsState,
+      mechanisms:mechanisms.map(item=>{
+        const page=pageMeshes[item.page];
+        const surface=page.children.filter(object=>object.visible&&object.userData.physical).at(-1).userData.physical;
+        return {key:item.key,type:item.type,page:item.page,width,height,thickness,index:item.objectIndex,
+          properties:item.properties,visible:item.visible,rightKey:surface.key,leftKey:leftPhysical.key};
+      })};
+  }
+  function schedulePhysics(rebuild=false,state){
+    rebuildPhysics ||= rebuild;
+    if(state)pendingPhysicsState=state;
+    if(physicsQueued)return;
+    physicsQueued=true;
+    queueMicrotask(()=>{
+      physicsQueued=false;
+      if(closed)return;
+      if(rebuildPhysics||!physicsRevision){
+        physicsWorker.postMessage({type:'configure',revision:++physicsRevision,scene:physicsScene()});
+        rebuildPhysics=false;pendingPhysicsState=undefined;
+      }else physicsWorker.postMessage({type:'pose',revision:physicsRevision,pose:physicsPose()});
+    });
+  }
+  physicsWorker.onmessage=({data})=>{
+    if(closed)return;
+    if(data.type==='error'){report('立体书求解停止。'+data.message);return;}
+    if(data.type!=='frame'||data.revision!==physicsRevision)return;
+    const byKey=new Map(physicalPages.map(physical=>[physical.key,physical]));
+    data.angles.forEach((angle,index)=>{if(pageMeshes[index])pageMeshes[index].rotation.z=angle;});
+    for(const item of data.bodies){
+      const physical=byKey.get(item.key);
+      if(physical){physical.solver.applyFrame(item.frame);physical.sync();}
+    }
+    const foldsByKey=new Map(mechanisms.map(item=>[item.key,item]));
+    for(const frame of data.mechanisms){
+      const item=foldsByKey.get(frame.key);
+      if(!item)continue;
+      item.fold.mesh.position.y=pageMeshes[item.page].position.y;
+      item.fold.solver.applyFrame(frame.frame);item.fold.sync();
+    }
+    canvas.dataset.physicsSteps=String(data.steps);
+    canvas.dataset.physicsFrames=String(++receivedFrames);
+    canvas.dataset.physicsSleeping=String(data.sleeping);
+    canvas.dataset.physicsThread='worker';
+    onMetric(data.solveMs,data.sleeping);
+    render();
+    const now=performance.now();
+    if(data.sleeping||now-lastMapTime>1000/15){renderMap();lastMapTime=now;}
+  };
+  physicsWorker.onerror=()=>report('立体书后台求解停止，请重新打开工作区。');
+
+  function arrangePages(){
+    const spreadHeight=pageSpacing*(pageMeshes.length+1);
+    leftPage.position.y=spreadHeight;
+    leftPage.material=currentPage===1?coverMaterial:pageMaterials[currentPage-2];
+    pageMeshes.forEach((page,index)=>{
+      const turned=index<currentPage-1;
+      page.userData.targetAngle=turned?Math.PI:0;
+      const distance=Math.abs(index-(currentPage-1));
+      page.position.y=spreadHeight-distance*pageSpacing-(turned?pageSpacing:0);
+    });
+    pageMeshes[currentPage-1].userData.targetAngle=(100-progress)/100*Math.PI;
+  }
+
+  function render(){
+    for(const item of mechanisms){
+      // Display mechanisms from the active spread during page turns.
+      item.fold.mesh.visible=item.visible&&(item.page===currentPage-1||item.page===turningPage);
+    }
+    renderer.render(scene,camera);
+    const pose=camera.quaternion.toArray().join();
+    if(pose===previousPose)return;
+    previousPose=pose;
+    const inverse=camera.quaternion.clone().invert();
+    axisContext.clearRect(0,0,88,88);
+    for(const {vector,color,button} of directions){
+      const projected=vector.clone().applyQuaternion(inverse);
+      const x=44+projected.x*32;
+      const y=44-projected.y*32;
+      axisContext.strokeStyle=color;
+      axisContext.beginPath();
+      axisContext.moveTo(44,44);
+      axisContext.lineTo(x,y);
+      axisContext.stroke();
+      button.style.left=x+'px';
+      button.style.top=y+'px';
+      button.style.zIndex=String(Math.round((projected.z+1)*10)+1);
+    }
+  }
+  function renderMap(){
+    if(!mapVisible)return;
+    const w=minimap.clientWidth,h=minimap.clientHeight;
+    if(!w||!h)return;
+    if(mapRenderer.domElement.width!==w||mapRenderer.domElement.height!==h){
+      mapRenderer.setSize(w,h,false);
+      mapCamera.left=-extent*w/h;
+      mapCamera.right=extent*w/h;
+      mapCamera.updateProjectionMatrix();
+    }
+    mapRenderer.render(scene,mapCamera);
+  }
+  function setProgress(value){
+    if(closed||!Number.isFinite(Number(value)))return;
+    cancelAnimationFrame(animationFrame);
+    turning=false;
+    turningPage=-1;
+    progress=Math.max(0,Math.min(100,Number(value)));
+    arrangePages();
+    schedulePhysics();
+    report(progress===0?'书页已闭合。':progress===100?'书页已展开。':'立体书保持半开姿态。');
+    render();
+    renderMap();
+  }
+  function setPage(value){
+    if(closed||!Number.isInteger(Number(value)))return;
+    const next=Math.max(1,Math.min(pageMeshes.length,Number(value)));
+    cancelAnimationFrame(animationFrame);
+    turning=false;
+    turningPage=-1;
+    currentPage=next;
+    arrangePages();
+    schedulePhysics();
+    render();
+    renderMap();
+  }
+  function turnPage(direction){
+    if(turning)return;
+    const next=currentPage+direction;
+    if(next<1||next>pageMeshes.length)return;
+    turning=true;
+    const active=pageMeshes[direction>0?currentPage-1:currentPage-2];
+    turningPage=pageMeshes.indexOf(active);
+    const start=active.userData.targetAngle;
+    const end=direction>0?Math.PI:0;
+    const began=performance.now();
+    const duration=520;
+    function frame(now){
+      if(closed)return;
+      const amount=Math.min(1,(now-began)/duration);
+      const eased=amount*amount*(3-2*amount);
+      active.userData.targetAngle=start+(end-start)*eased;
+      schedulePhysics();
+      render();
+      renderMap();
+      if(amount<1){animationFrame=requestAnimationFrame(frame);return;}
+      setPage(next);
+      setProgress(progress);
+      onPageChange(currentPage);
+      turning=false;
+    }
+    animationFrame=requestAnimationFrame(frame);
+  }
+  const resize=new ResizeObserver(()=>{
+    const w=host.clientWidth,h=host.clientHeight;
+    if(!w||!h)return;
+    renderer.setSize(w,h,false);
+    camera.aspect=w/h;
+    camera.updateProjectionMatrix();
+    render();
+    renderMap();
+  });
+  resize.observe(host);
+  orbit.addEventListener('change',()=>{render();renderMap();});
+  orbit.addEventListener('start',()=>canvas.classList.add('orbiting'));
+  orbit.addEventListener('end',()=>canvas.classList.remove('orbiting'));
+  setProgress(progress);
+
+  return {
+    getState(){
+      return {
+        currentPage,progress,
+        cameraPosition:camera.position.toArray(),
+        target:orbit.target.toArray(),
+        zoom:camera.zoom,
+        pageRotations:pageMeshes.map(page=>page.userData.targetAngle),
+        actualRotations:pageMeshes.map(page=>page.rotation.z),
+        physicalPages:receivedFrames?physicalPages.map(physical=>({key:physical.key,state:physical.getState()})):undefined,
+        mechanisms:receivedFrames?mechanisms.map(item=>({key:item.key,page:item.page,state:item.fold.getState()})):undefined,
+      };
+    },
+    restoreState(state){
+      setPage(state.currentPage);
+      setProgress(state.progress);
+      camera.position.fromArray(state.cameraPosition);
+      orbit.target.fromArray(state.target);
+      camera.zoom=state.zoom;
+      camera.updateProjectionMatrix();
+      state.pageRotations.forEach((rotation,index)=>{
+        if(pageMeshes[index]){
+          pageMeshes[index].userData.targetAngle=rotation;
+          pageMeshes[index].rotation.z=state.actualRotations?.[index]??rotation;
+        }
+      });
+      state.physicalPages?.forEach(saved=>physicalPages.find(physical=>physical.key===saved.key)?.restoreState(saved.state));
+      state.mechanisms?.forEach(saved=>mechanisms.find(item=>item.page===saved.page&&item.key===saved.key)?.fold.restoreState(saved.state));
+      schedulePhysics(true,state);
+      orbit.update();
+      render();
+      renderMap();
+    },
+    setProgress,
+    setPage,
+    nextPage(){turnPage(1);},
+    previousPage(){turnPage(-1);},
+    updatePages(pages){
+      pages.forEach((page,index)=>{
+        const material=pageMaterials[index];
+        if(!material)return;
+        const name=page.name??String(page.number);
+        if(pageNames[index]!==name){
+          material.map.dispose();material.map=makePageTexture(page);material.needsUpdate=true;
+          pageNames[index]=name;
+        }
+        syncPageObjects(page,index);
+      });
+      schedulePhysics(true);
+      render();
+      renderMap();
+    },
+    setDisplay({desk:showDesk=true,grid:showGrid=true,map=true,wire=false}){
+      table.visible=showDesk;
+      desk.visible=showDesk&&showGrid;
+      mapVisible=map;
+      objectMaterial.wireframe=wire;
+      coverMaterial.wireframe=wire;
+      pageMaterials.forEach(material=>material.wireframe=wire);
+      wireframe=wire;
+      mechanisms.forEach(item=>item.fold.setWireframe(wire));
+      render();
+      renderMap();
+    },
+    setView(view){
+      const offset=view==='top'||view==='z'?[0,220,.01]:view==='x'?[220,0,0]:view==='y'?[0,0,-220]:view==='side'?[0,20,220]:[140,120,150];
+      camera.position.set(...offset);
+      orbit.target.set(0,0,0);
+      orbit.update();
+      render();
+      renderMap();
+    },
+    cancelDrag(){return false;},
+    close(){
+      closed=true;
+      cancelAnimationFrame(animationFrame);
+      resize.disconnect();
+      orbit.dispose();
+      physicsWorker.terminate();
+      pageMeshes.forEach(page=>page.children[0].geometry.dispose());
+      leftPage.geometry.dispose();
+      objectMeshes.forEach(object=>object.geometry.dispose());
+      mechanisms.forEach(item=>item.fold.dispose());
+      objectMaterial.dispose();
+      pageMeshes.forEach(mesh=>scene.remove(mesh));
+      pageMaterials.forEach(material=>{material.map?.dispose();material.dispose();});
+      coverMaterial.map.dispose();
+      coverMaterial.dispose();
+      edgeMaterial.dispose();
+      spine.geometry.dispose();
+      desk.geometry.dispose();
+      desk.material.dispose();
+      table.geometry.dispose();
+      table.material.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      canvas.remove();
+      mapRenderer.dispose();
+      mapRenderer.forceContextLoss();
+      mapRenderer.domElement.remove();
+    },
+  };
+}
