@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createPaperShell } from './paper-shell.js';
 import { PaperSolver } from './solver.ts';
 
 export function createPhysicalPage(width,height,thickness,material){
@@ -20,20 +21,25 @@ export function createPhysicalPage(width,height,thickness,material){
     }
   }
   const solver=new PaperSolver({width,height,thickness,floor:-Infinity,mesh:{positions,triangles,bendSpans}});
-  const geometry=new THREE.BufferGeometry();
-  const attribute=new THREE.Float32BufferAttribute(new Float32Array(positions.length*3),3);
-  geometry.setAttribute('position',attribute);
-  geometry.setIndex(triangles);
-  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(positions.flatMap(([x,,z])=>[x/width+.5,.5-z/height]),2));
-  const mesh=new THREE.Mesh(geometry,material);
+  const uvs=positions.flatMap(([x,,z])=>[x/width+.5,.5-z/height]);
+  const shell=createPaperShell(positions.length,[triangles],thickness,uvs);
+  const mesh=new THREE.Mesh(shell.geometry,material);
   mesh.frustumCulled=false;
   const vector=new THREE.Vector3(),inverse=new THREE.Matrix4();
   let initialized=false;
   let supportHeight=0;
-  solver.projectContact=point=>{point[1]=Math.max(supportHeight,point[1]);};
-  function update(active,ground){
+  let supportPage;
+  solver.projectContact=point=>{
+    point[1]=Math.max(supportHeight,point[1]);
+    if(supportPage&&point[0]<-1e-6){
+      supportPage.contact(point,solver.collisionRadius+supportPage.solver.collisionRadius,1);
+    }
+  };
+  function update(active,ground,backingPage=null){
+    supportPage=backingPage;
     supportHeight=ground;
     mesh.updateWorldMatrix(true,false);
+    inverse.copy(mesh.matrixWorld).invert();
     if(!initialized){
       positions.forEach((p,i)=>{solver.positions[i]=vector.fromArray(p).applyMatrix4(mesh.matrixWorld).toArray();});
       initialized=true;
@@ -48,12 +54,7 @@ export function createPhysicalPage(width,height,thickness,material){
   function sync(){
     mesh.updateWorldMatrix(true,false);
     inverse.copy(mesh.matrixWorld).invert();
-    solver.positions.forEach((p,i)=>{
-      vector.fromArray(p).applyMatrix4(inverse);
-      attribute.setXYZ(i,vector.x,vector.y,vector.z);
-    });
-    attribute.needsUpdate=true;
-    geometry.computeVertexNormals();
+    shell.update(i=>vector.fromArray(solver.positions[i]).applyMatrix4(inverse).toArray());
   }
   function binding(x,z){
     const u=THREE.MathUtils.clamp((x/width+.5)*columns,0,columns);
@@ -64,11 +65,33 @@ export function createPhysicalPage(width,height,thickness,material){
     const weights=tx+tz<=1?[1-tx-tz,tx,tz]:[tx+tz-1,1-tx,1-tz];
     return {target:solver,vertices:ids,weights};
   }
+  // Sample the deformed page along its nominal normal. The nominal rectangle
+  // limits contact to the sheet instead of creating an infinite plane.
+  function contact(point, clearance, facing){
+    vector.fromArray(point).applyMatrix4(inverse);
+    const {x,z}=vector;
+    if(Math.abs(x)>width/2||Math.abs(z)>height/2)return;
+    const {vertices,weights}=binding(x,z);
+    const [a,b,c]=vertices.map(id=>solver.positions[id]);
+    const ux=c[0]-a[0],uy=c[1]-a[1],uz=c[2]-a[2];
+    const vx=b[0]-a[0],vy=b[1]-a[1],vz=b[2]-a[2];
+    const normal=[uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx];
+    const length=Math.hypot(...normal);
+    if(length<1e-8)return;
+    let distance=0;
+    for(let axis=0;axis<3;axis++){
+      normal[axis]*=facing/length;
+      distance+=(point[axis]-a[axis]*weights[0]-b[axis]*weights[1]-c[axis]*weights[2])*normal[axis];
+    }
+    if(distance<clearance){
+      for(let axis=0;axis<3;axis++)point[axis]+=normal[axis]*(clearance-distance);
+    }
+  }
   function sample(x,z){
     const {vertices,weights}=binding(x,z);
     return [0,1,2].map(axis=>vertices.reduce((sum,id,i)=>sum+solver.positions[id][axis]*weights[i],0));
   }
-  return {mesh,solver,update,sync,sample,binding,config:{width,height,thickness},
+  return {mesh,solver,update,sync,sample,binding,contact,config:{width,height,thickness},
     getState(){return solver.getState();},
     restoreState(state){initialized=solver.restoreState(state);sync();return initialized;},
   };

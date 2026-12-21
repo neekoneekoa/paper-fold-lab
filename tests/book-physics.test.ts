@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { BookPhysics } from '../src/book-physics.js';
 import { createVFold } from '../src/v-fold.js';
+import { createPhysicalPage } from '../src/physical-page.js';
 import { mechanismProperties,mechanismBounds } from '../src/mechanism-properties.js';
 
 function scene(properties={}){
@@ -83,11 +85,32 @@ test('glue clearance follows the moving page normal and selected facing',()=>{
       const sign=facing==='up'?1:-1;
       const rightGlue=attachments.find(a=>a.target===right.solver)!;
       const offset=rightGlue.offset.map((value,i)=>value+(i===1?5:0));
-      assert.ok(Math.abs(Math.hypot(...offset)-.16)<1e-6);
-      assert.ok(Math.abs(offset[0]+Math.sin(.7)*.16*sign)<1e-6);
-      assert.ok(Math.abs(offset[1]-Math.cos(.7)*.16*sign)<1e-6);
+      assert.ok(Math.abs(Math.hypot(...offset)-.21)<1e-6);
+      assert.ok(Math.abs(offset[0]+Math.sin(.7)*.21*sign)<1e-6);
+      assert.ok(Math.abs(offset[1]-Math.cos(.7)*.21*sign)<1e-6);
     }finally{physics.close();}
   }
+});
+
+test('explicit glue direction places the glue face on opposite sides of its V panel',()=>{
+  const up=createVFold(80,80,.2,0,{glueFaces:[
+    {facing:'up',position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0}},
+    {facing:'up',position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0}},
+  ]});
+  const down=createVFold(80,80,.2,0,{glueFaces:[
+    {facing:'down',position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0}},
+    {facing:'up',position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0}},
+  ]});
+  const material=new THREE.MeshBasicMaterial();
+  const right=createPhysicalPage(80,80,.2,material);
+  const left=createPhysicalPage(80,80,.2,material);
+  try{
+    up.update(0,5);down.update(0,5);
+    const upAttachments=up.bindPages(right,left,80);
+    const downAttachments=down.bindPages(right,left,80);
+    assert.ok(upAttachments.some((attachment,index)=>
+      attachment.offset.some((value,axis)=>Math.abs(value-downAttachments[index].offset[axis])>1e-6)));
+  }finally{up.dispose();down.dispose();right.mesh.geometry.dispose();left.mesh.geometry.dispose();material.dispose();}
 });
 
 test('worker world restores physical positions and velocities across reconstruction',()=>{
@@ -130,4 +153,29 @@ test('worker keeps triangular and quadrilateral mechanisms as separate physical 
     assert.equal(physics.mechanisms.get('quad')!.fold,quad);
     assert.deepEqual(quad.getState(),before);
   }finally{physics.close();}
+});
+
+test('standard V-folds preserve page clearance at open, half-open and shut poses',()=>{
+  for(const type of ['v-fold','v-fold-quad']){
+    const physics=new BookPhysics();
+    try{
+      const config=scene();
+      config.thickness=.1;
+      for(const body of config.bodies)body.config.thickness=.1;
+      config.mechanisms[0]={...config.mechanisms[0],thickness:.1,type};
+      physics.configure(config);
+      const fold=physics.mechanisms.get('v')!.fold;
+      for(const angle of [0,Math.PI/2,Math.PI,0]){
+        physics.setPose({...config.pose,targets:[angle]});
+        for(let i=0;i<220&&!physics.sleeping;i++)physics.step();
+        for(const {physical} of physics.bodies.values()){
+          for(const [x,y,z] of fold.solver.positions){
+            const point=[x,y+config.pose.heights[0],z];
+            physical.contact(point,.1,1);
+            assert.ok(Math.hypot(point[0]-x,point[1]-y-config.pose.heights[0],point[2]-z)<.001);
+          }
+        }
+      }
+    }finally{physics.close();}
+  }
 });

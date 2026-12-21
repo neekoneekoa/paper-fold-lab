@@ -1,4 +1,4 @@
-export function bindSceneMenu({outliner,menu,dialog,paperVisible,pickPaper,onPaperRename,canEdit=()=>true}){
+export function bindSceneMenu({outliner,menu,dialog,paperVisible,pickPaper,onPaperRename,onDelete=()=>{},canEdit=()=>true}){
   const root=outliner.querySelector('[data-scene-node="project"]');
   const nameInput=dialog.querySelector('input');
   const nameLabel=dialog.querySelector('label');
@@ -72,7 +72,7 @@ export function bindSceneMenu({outliner,menu,dialog,paperVisible,pickPaper,onPap
       case 'mechanism':
         return [
           ['查看属性',()=>row.click()],
-          ...(canEdit()?[['重命名机构',()=>rename(row,'机构名称')]]:[]),
+          ...(canEdit()?[['重命名机构',()=>rename(row,'机构名称')],['删除机构',()=>onDelete(row)]]:[]),
           [branch.querySelector('input').checked?'隐藏机构':'显示机构',()=>branch.querySelector('input').click()],
         ];
     }

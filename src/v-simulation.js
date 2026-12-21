@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createVFold } from './v-fold.js';
+import { DEFAULT_PAPER_THICKNESS, setPaperOpacity } from './paper-shell.js';
 import { createPhysicalPage } from './physical-page.js';
 import BookWorker from './book-worker.js?worker&inline';
 import { mechanismProperties,vFoldForms } from './mechanism-properties.js';
@@ -23,7 +24,7 @@ function makePageTexture(page){
   return texture;
 }
 
-export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,thickness=.2,pages=[],onPageChange=()=>{},onMetric=()=>{}}={},report=()=>{}){
+export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,thickness=DEFAULT_PAPER_THICKNESS,pages=[],onPageChange=()=>{},onMetric=()=>{}}={},report=()=>{}){
   const renderer=new THREE.WebGLRenderer({antialias:true});
   const canvas=renderer.domElement;
   canvas.className='bench-sim-canvas';
@@ -54,24 +55,55 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
 
   const edgeMaterial=new THREE.MeshStandardMaterial({color:'#d6bda6',roughness:.9,side:THREE.DoubleSide});
   const physicalPages=[];
-  const coverMaterial=new THREE.MeshStandardMaterial({map:makePageTexture({number:'封面',objects:[]}),roughness:.86,side:THREE.DoubleSide});
+  const coverMaterial=new THREE.MeshStandardMaterial({map:makePageTexture({number:'封面',objects:[]}),roughness:.86});
   const pageMeshes=[];
   const pageMaterials=[];
   const pageNames=[];
-  const objectMaterial=new THREE.MeshStandardMaterial({color:'#f1d6e8',roughness:.86,side:THREE.DoubleSide});
+  const objectMaterial=new THREE.MeshStandardMaterial({color:'#f1d6e8',roughness:.86});
   const objectMeshes=[];
   const mechanisms=[];
   let wireframe=false;
+  let selectedObject={type:'page',page:0};
+  const selectionMaterials=new Map();
+  function clearSelection(){
+    for(const [material,base] of selectionMaterials){
+      material.emissive.setHex(base.color);
+      material.emissiveIntensity=base.intensity;
+    }
+    selectionMaterials.clear();
+  }
+  function highlightObject(object){
+    object?.traverse(child=>{
+      if(!child.isMesh)return;
+      const materials=Array.isArray(child.material)?child.material:[child.material];
+      for(const material of materials){
+        if(!material.emissive)return;
+        selectionMaterials.set(material,{color:material.emissive.getHex(),intensity:material.emissiveIntensity});
+        material.emissive.set('#287cff');
+        material.emissiveIntensity=.85;
+      }
+    });
+  }
+  function syncSelection(){
+    clearSelection();
+    if(selectedObject.type==='mechanism'){
+      const item=mechanisms.find(candidate=>candidate.id===selectedObject.id&&candidate.page===selectedObject.page);
+      if(item)highlightObject(item.fold.mesh);
+      return;
+    }
+    highlightObject(pageMeshes[selectedObject.page]?.children[0]);
+  }
   function syncPageObjects(page,index){
     const hinge=pageMeshes[index];
     const signature=JSON.stringify(page.objects.map(data=>[data.id,data.type,data.width,data.height,data.thickness,data.visible,data.properties]));
     if(hinge.userData.objectSignature===signature){
       page.objects.forEach((data,objectIndex)=>{
         const item=mechanisms.find(item=>item.page===index&&item.objectIndex===objectIndex);
-        if(item){item.visible=data.visible;item.fold.mesh.name=data.name;}
+        if(item){item.visible=data.visible;item.fold.mesh.name=data.name;item.id=data.id;}
         const object=hinge.children.find(child=>child.userData.objectIndex===objectIndex);
         if(object){object.visible=data.visible;object.name=data.name;}
       });
+      syncSelection();
       return;
     }
     hinge.userData.objectSignature=signature;
@@ -102,7 +134,7 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
         fold.mesh.name=data.name;
         fold.setWireframe(wireframe);
         scene.add(fold.mesh);
-        mechanisms.push({fold,type:data.type,page:index,objectIndex,key,visible:data.visible,properties:mechanismProperties(data.properties)});
+        mechanisms.push({fold,type:data.type,page:index,objectIndex,key,id:data.id,visible:data.visible,properties:mechanismProperties(data.properties)});
       }else{
         const physical=createPhysicalPage(data.width,data.height,data.thickness,objectMaterial);
         const object=physical.mesh;
@@ -118,20 +150,21 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
         objectMeshes.push(object);
       }
     });
+    syncSelection();
   }
   const pageNumbers=pages.length?pages:Array.from({length:10},(_,index)=>({number:index+1,objects:[]}));
   const pageSpacing=Math.max(...pageNumbers.map(page=>thickness+
     page.objects.reduce((sum,data)=>sum+(!vFoldForms[data.type]?data.thickness:0),0)))+.04;
   for(const page of pageNumbers){
     const texture=makePageTexture(page);
-    const face=new THREE.MeshStandardMaterial({map:texture,roughness:.86,metalness:0,side:THREE.DoubleSide});
+    const face=new THREE.MeshStandardMaterial({map:texture,roughness:.86,metalness:0});
+    setPaperOpacity(face,page.opacity);
     const physical=createPhysicalPage(width,height,thickness,face);
     const mesh=physical.mesh;
     mesh.userData.physical=physical;
     physical.key=`page:${pageMeshes.length}`;
     physicalPages.push(physical);
     mesh.position.x=width/2;
-    // Render the physical midsurface; thickness controls stiffness and page spacing.
     mesh.position.y=0;
     const hinge=new THREE.Group();
     hinge.position.y=thickness*(pageNumbers.length-page.number)*.42;
@@ -356,6 +389,15 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
   setProgress(progress);
 
   return {
+    setSelection(selection){
+      selectedObject={...selection};
+      canvas.dataset.selectedObjectType=selectedObject.type;
+      canvas.dataset.selectedObjectPage=String(selectedObject.page??'');
+      canvas.dataset.selectedObjectId=String(selectedObject.id??'');
+      syncSelection();
+      render();
+      renderMap();
+    },
     getState(){
       return {
         currentPage,progress,
@@ -392,10 +434,17 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
     setPage,
     nextPage(){turnPage(1);},
     previousPage(){turnPage(-1);},
+    setPageOpacity(index,opacity){
+      if(!pageMaterials[index])return;
+      setPaperOpacity(pageMaterials[index],opacity);
+      render();
+      renderMap();
+    },
     updatePages(pages){
       pages.forEach((page,index)=>{
         const material=pageMaterials[index];
         if(!material)return;
+        setPaperOpacity(material,page.opacity);
         const name=page.name??String(page.number);
         if(pageNames[index]!==name){
           material.map.dispose();material.map=makePageTexture(page);material.needsUpdate=true;
@@ -420,7 +469,7 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
       renderMap();
     },
     setView(view){
-      const offset=view==='top'||view==='z'?[0,220,.01]:view==='x'?[220,0,0]:view==='y'?[0,0,-220]:view==='side'?[0,20,220]:[140,120,150];
+      const offset=view==='top'||view==='z'?[0,220,.01]:view==='x'?[220,0,0]:view==='y'?[0,0,-220]:view==='side'?[0,20,220]:view==='front'?[0,70,220]:[140,120,150];
       camera.position.set(...offset);
       orbit.target.set(0,0,0);
       orbit.update();

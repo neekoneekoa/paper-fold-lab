@@ -43,7 +43,10 @@ test('quadrilateral V-fold has two welded four-sided panels and remains stable t
   const triangle=createVFold(80,80,.2,0);
   const quad=createVFold(80,80,.2,0,{},'quadrilateral');
   try{
-    const panelTriangles=(fold)=>fold.mesh.children[0].geometry.index.array;
+    const panelTriangles=(fold)=>{
+      const geometry=fold.mesh.children[0].geometry;
+      return geometry.index.array.slice(0,geometry.groups[0].count/2);
+    };
     assert.equal(panelTriangles(quad).length,panelTriangles(triangle).length*2);
     assert.ok(quad.solver.positions.length>triangle.solver.positions.length);
     const edgeCounts=new Map();

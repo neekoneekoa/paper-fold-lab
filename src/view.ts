@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createPaperShell } from './paper-shell.js';
 import type { PaperConfig, Vec3 } from './solver.ts';
 import PaperWorker from './worker.ts?worker&inline';
 import type { PaperCommand } from './worker.ts';
@@ -48,9 +49,11 @@ export function openPaperSimulation(host: HTMLElement, minimap: HTMLElement, axi
   const creaseLine=new THREE.Line(creaseGeometry,new THREE.LineDashedMaterial({color:'#9c3d76',dashSize:2,gapSize:1}));
   creaseLine.frustumCulled=false;
   scene.add(creaseLine);
-  const surface=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshStandardMaterial({color:'#fff3df',side:THREE.DoubleSide}));
-  surface.frustumCulled=false;
-  scene.add(surface);
+  const surface=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+  const renderedPaper=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshStandardMaterial({color:'#fff3df'}));
+  renderedPaper.frustumCulled=false;
+  scene.add(renderedPaper);
+  let shell: ReturnType<typeof createPaperShell> | undefined;
   const wire=new THREE.Mesh(surface.geometry,new THREE.MeshBasicMaterial({color:'#766454',wireframe:true,transparent:true,opacity:.18}));
   wire.frustumCulled=false;
   scene.add(wire);
@@ -176,6 +179,9 @@ export function openPaperSimulation(host: HTMLElement, minimap: HTMLElement, axi
         ]);
         creaseLine.computeLineDistances();
       }
+      shell=createPaperShell(data.positions.length/3,[data.indices],config.thickness);
+      renderedPaper.geometry.dispose();
+      renderedPaper.geometry=shell.geometry;
       surface.geometry.setIndex(data.indices);
       surface.geometry.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));
     }else{
@@ -188,7 +194,8 @@ export function openPaperSimulation(host: HTMLElement, minimap: HTMLElement, axi
         report(blocked==='paper'?'接触下层纸 · 已限制继续下压。向上或反向拖动可退出。':blocked==='table'?'接触桌面 · 向上拖动可继续。':'正在调整纸面。');
       }
     }
-    surface.geometry.computeVertexNormals();
+    const vertices=surface.geometry.getAttribute('position');
+    shell?.update(i=>[vertices.getX(i),vertices.getY(i),vertices.getZ(i)]);
     surface.geometry.computeBoundingSphere();
     render();renderMap();
   };
@@ -197,7 +204,7 @@ export function openPaperSimulation(host: HTMLElement, minimap: HTMLElement, axi
   return {
     setDisplay(display: {paper:boolean;desk:boolean;grid:boolean;wire:boolean;map:boolean}){
       if(!display.paper&&pointer!==null)finish(true);
-      surface.visible=creaseLine.visible=display.paper;wire.visible=display.paper&&display.wire;
+      renderedPaper.visible=surface.visible=creaseLine.visible=display.paper;wire.visible=display.paper&&display.wire;
       table.visible=matBorder.visible=display.desk;desk.visible=display.desk&&display.grid;
       mapVisible=display.map;
       render();renderMap();
@@ -224,6 +231,7 @@ export function openPaperSimulation(host: HTMLElement, minimap: HTMLElement, axi
     close(){
       worker.terminate();resize.disconnect();orbit.dispose();
       surface.geometry.dispose();surface.material.dispose();wire.material.dispose();
+      renderedPaper.geometry.dispose();renderedPaper.material.dispose();
       desk.geometry.dispose();desk.material.dispose();
       table.geometry.dispose();table.material.dispose();
       border.dispose();matBorder.material.dispose();

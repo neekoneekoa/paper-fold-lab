@@ -8,6 +8,7 @@ export type PaperAttachment = {
   source: PaperSolver; vertex: number; target: PaperSolver;
   vertices: number[]; weights: number[]; offset: Vec3;
 };
+export type PaperCollision = { a: PaperSolver; b: PaperSolver; thickness: number };
 type StepContext = { before: Vec3[]; weight: (index:number)=>number; grip: {vertex:number;target:Vec3}|null; goal?: Vec3 };
 type Link = { a: number; b: number; length: number; lambda: number };
 type Hinge = { a: number; b: number; c: number; d: number; compliance: number; lambda: number; restAngle: number };
@@ -41,16 +42,19 @@ export class PaperSolver {
   private readonly fixed = new Set<number>();
   readonly pins = new Map<number, Vec3>();
   gravity: Vec3 = [0, -9810, 0];
-  projectContact?: (point: Vec3, vertex: number) => void;
+  projectContact?: (point: Vec3, vertex: number, finalPass?: boolean) => void;
   private grip: { vertex: number; target: Vec3 } | null = null;
   private held = false;
   readonly floor: number;
   private readonly configuration: string;
+  readonly collisionRadius: number;
+  private readonly linkedPairs = new Set<string>();
   private readonly creaseContact?: { axis: 0|2; coordinate: number; moving: 1|-1; height: number; halfWidth: number; halfDepth: number };
 
   constructor(config: PaperConfig) {
     this.floor=config.floor??config.thickness/2;
     this.configuration=JSON.stringify(config);
+    this.collisionRadius=Math.max(.01,config.thickness/2);
     const c=config.crease;
     const xs=samples(config.width,c?.axis==='x'?c.at:undefined);
     const zs=samples(config.height,c?.axis==='z'?c.at:undefined);
@@ -77,6 +81,7 @@ export class PaperSolver {
         }else{
           edges.set(key,{a:u,b:v,opposite:w});
           this.links.push({a:u,b:v,length:Math.hypot(...add(this.rest[u],this.rest[v],-1)),lambda:0});
+          this.linkedPairs.add(key);
         }
       }
     };
@@ -183,14 +188,38 @@ export class PaperSolver {
   step() { PaperSolver.stepAll([this]); }
 
   /** Interleave all bodies and glue constraints before updating velocities. */
-  static stepAll(solvers: PaperSolver[], attachments: PaperAttachment[] = []) {
+  static stepAll(solvers: PaperSolver[], attachments: PaperAttachment[] = [], collisions: PaperCollision[] = []) {
     const contexts=solvers.map(solver=>solver.beginStep());
     const active=solvers.flatMap((solver,i)=>contexts[i]?[{solver,context:contexts[i]!}]:[]);
     for(let pass=0;pass<iterations;pass++){
       for(const {solver,context} of active)solver.solvePass(context);
       for(const attachment of attachments)PaperSolver.solveAttachment(attachment);
     }
-    for(const {solver,context} of active)solver.endStep(context);
+    for(const {solver} of active)solver.selfCollide();
+    PaperSolver.collide(collisions);
+    for(const {solver,context} of active){
+      // Attachments and other contacts can move a particle after the last solver pass.
+      if(solver.projectContact)solver.positions.forEach((point,index)=>{
+        if(context.weight(index))solver.projectContact?.(point,index,true);
+      });
+      solver.endStep(context);
+    }
+  }
+
+  static collide(collisions: PaperCollision[]) {
+    for(const {a,b,thickness} of collisions)for(let i=0;i<a.positions.length;i++)for(let j=0;j<b.positions.length;j++){
+      const pa=a.positions[i],pb=b.positions[j];
+      const dx=pa[0]-pb[0],dy=pa[1]-pb[1],dz=pa[2]-pb[2];
+      const squared=dx*dx+dy*dy+dz*dz;
+      if(squared>=thickness*thickness)continue;
+      const distance=Math.sqrt(squared);
+      const wa=a.inverseMass(i),wb=b.inverseMass(j);
+      if(wa+wb===0)continue;
+      const correction=(thickness-distance)/(wa+wb);
+      const nx=distance?dx/distance:0,ny=distance?dy/distance:1,nz=distance?dz/distance:0;
+      pa[0]+=nx*correction*wa;pa[1]+=ny*correction*wa;pa[2]+=nz*correction*wa;
+      pb[0]-=nx*correction*wb;pb[1]-=ny*correction*wb;pb[2]-=nz*correction*wb;
+    }
   }
 
   private inverseMass(index:number) {
@@ -240,7 +269,7 @@ export class PaperSolver {
   }
 
   private solvePass({weight,grip,goal}: StepContext) {
-      if(grip&&goal)this.positions[grip.vertex]=add(this.positions[grip.vertex],add(goal,this.positions[grip.vertex],-1),.85);
+    if(grip&&goal)this.positions[grip.vertex]=add(this.positions[grip.vertex],add(goal,this.positions[grip.vertex],-1),.85);
     for(const link of this.links){
       const {a,b,length}=link,pa=this.positions[a],pb=this.positions[b];
       const dx=pa[0]-pb[0],dy=pa[1]-pb[1],dz=pa[2]-pb[2];
@@ -266,12 +295,27 @@ export class PaperSolver {
         if(wc)pc[axis]-=correction*wc*t;
       }
     }
-      for(let i=0;i<this.positions.length;i++){
-        if(!weight(i))continue;
-        const p=this.positions[i];
-        p[1]=Math.max(this.contactHeight(p),p[1]);
-        this.projectContact?.(p,i);
-      }
+    for(let i=0;i<this.positions.length;i++){
+      if(!weight(i))continue;
+      const p=this.positions[i];
+      p[1]=Math.max(this.contactHeight(p),p[1]);
+      this.projectContact?.(p,i);
+    }
+  }
+
+  private selfCollide() {
+    for(let i=0;i<this.positions.length;i++)for(let j=i+1;j<this.positions.length;j++){
+      if(this.linkedPairs.has(`${i}:${j}`))continue;
+      const pa=this.positions[i],pb=this.positions[j];
+      const dx=pa[0]-pb[0],dy=pa[1]-pb[1],dz=pa[2]-pb[2];
+      const distance=Math.hypot(dx,dy,dz);
+      if(distance>=this.collisionRadius*2)continue;
+      const wa=this.inverseMass(i),wb=this.inverseMass(j);
+      if(wa+wb===0)continue;
+      const safeDistance=distance||1e-6,correction=(this.collisionRadius*2-safeDistance)/(wa+wb);
+      pa[0]+=dx/safeDistance*correction*wa;pa[1]+=dy/safeDistance*correction*wa;pa[2]+=dz/safeDistance*correction*wa;
+      pb[0]-=dx/safeDistance*correction*wb;pb[1]-=dy/safeDistance*correction*wb;pb[2]-=dz/safeDistance*correction*wb;
+    }
   }
 
   private endStep({before}: StepContext) {

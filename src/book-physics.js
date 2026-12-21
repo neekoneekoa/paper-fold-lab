@@ -75,16 +75,27 @@ export class BookPhysics {
       moving ||= Math.abs(delta)>1e-6;
       this.angles[i]+=Math.max(-.025,Math.min(.025,delta));
     });
-    const solvers=[],attachments=[];
+    const solvers=[],attachments=[],movingPages=[];
+    const leftPage=[...this.bodies.values()].find(body=>body.descriptor.page===null)?.physical;
+    const pagesWithMechanisms=new Set([...this.mechanisms.values()]
+      .filter(({descriptor})=>descriptor.visible).map(({descriptor})=>descriptor.page));
     for(const body of this.bodies.values()){
       const {physical,parent,descriptor}=body;
       const {page,visible}=descriptor;
       const isLeft=page===null;
       parent.position.y=isLeft?this.pose.leftHeight:this.pose.heights[page];
       parent.rotation.z=isLeft?0:this.angles[page];
+      // Raise the turning sheet near closure so the glued layers have room.
+      if(!isLeft&&(page===this.pose.currentPage-1||page===this.pose.turningPage)){
+        // The shut spread needs room for two folded panels and two glue tabs.
+        const layerCount=pagesWithMechanisms.has(page)?5:1;
+        parent.position.y+=this.thickness*layerCount*(1-Math.cos(this.angles[page]))/2;
+      }
       const active=visible&&!isLeft&&(page===this.pose.currentPage-1||page===this.pose.turningPage);
-      physical.update(active,isLeft?-Infinity:Math.min(parent.position.y,this.pose.leftHeight)-this.thickness);
+      physical.update(active,isLeft?-Infinity:Math.min(parent.position.y,this.pose.leftHeight)-this.thickness,
+        active?leftPage:null);
       solvers.push(physical.solver);
+      if(active||isLeft)movingPages.push(physical.solver);
     }
     for(const item of this.mechanisms.values()){
       const {fold,descriptor}=item;
@@ -97,7 +108,12 @@ export class BookPhysics {
       solvers.push(fold.solver);
     }
     const before=solvers.map(solver=>solver.positions.map(p=>[...p]));
-    PaperSolver.stepAll(solvers,attachments);
+    const collisions=[];
+    for(let i=0;i<movingPages.length;i++)for(let j=i+1;j<movingPages.length;j++){
+      const a=movingPages[i],b=movingPages[j];
+      collisions.push({a,b,thickness:a.collisionRadius+b.collisionRadius});
+    }
+    PaperSolver.stepAll(solvers,attachments,collisions);
     let displacement=0;
     solvers.forEach((solver,i)=>solver.positions.forEach((p,j)=>{
       const previous=before[i][j];

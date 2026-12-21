@@ -5,11 +5,83 @@
 <header class="top">
  <img class="brand" src="/paperfold.png" alt="纸折" width="18" height="18">
  <nav class="menus" aria-label="菜单">
-  <details><summary>文件</summary><div><button id="reset" data-fold-command>重置纸张</button></div></details>
-  <details><summary>编辑</summary><div><button data-command="grab" data-fold-command>自由抓取</button><button data-command="fold" data-fold-command>沿中线折叠</button></div></details>
+  <details id="file-menu"><summary>文件</summary><div class="file-menu-panel">
+   <button data-file-command="new">新建 <kbd data-shortcut-for="new">Ctrl N</kbd></button>
+   <button data-file-command="open">打开… <kbd data-shortcut-for="open">Ctrl O</kbd></button>
+   <button data-file-command="open-recent">打开近期文件 <kbd data-shortcut-for="open-recent">Shift Ctrl O</kbd></button>
+   <button data-file-command="reload" disabled>重新加载</button>
+   <button data-file-command="restore">恢复</button>
+   <span class="menu-separator"></span>
+   <button data-file-command="save">保存 <kbd data-shortcut-for="save">Ctrl S</kbd></button>
+   <button data-file-command="save-incremental">增量保存 <kbd data-shortcut-for="save-incremental">Ctrl Alt S</kbd></button>
+   <button data-file-command="save-as">另存为… <kbd data-shortcut-for="save-as">Shift Ctrl S</kbd></button>
+   <button data-file-command="save-copy">保存副本…</button>
+   <span class="menu-separator"></span>
+   <button data-file-command="link" disabled>关联…</button>
+   <button data-file-command="append" disabled>追加…</button>
+   <details class="menu-submenu"><summary>数据预览</summary><div><button data-file-command="preview">预览当前项目</button></div></details>
+   <span class="menu-separator"></span>
+   <details class="menu-submenu"><summary>导入</summary><div><button data-file-command="import">导入项目文件</button></div></details>
+   <details class="menu-submenu"><summary>导出</summary><div><button data-file-command="export">导出项目文件</button></div></details>
+   <button data-file-command="export-all" disabled>导出所有集合</button>
+   <span class="menu-separator"></span>
+   <details class="menu-submenu"><summary>外部数据</summary><div><button data-file-command="external-data">管理外部数据</button></div></details>
+   <details class="menu-submenu"><summary>清理</summary><div><button data-file-command="clean">清理未使用数据</button></div></details>
+   <details class="menu-submenu"><summary>默认</summary><div><button data-file-command="reset-shortcuts">恢复默认快捷键</button></div></details>
+   <span class="menu-separator"></span>
+   <button data-file-command="quit">退出 <kbd data-shortcut-for="quit">Ctrl Q</kbd></button>
+  </div></details>
+  <details id="edit-menu"><summary>编辑</summary><div class="edit-menu-panel">
+   <button data-edit-command="undo">撤销 <kbd>Ctrl Z</kbd></button>
+   <button data-edit-command="redo">重做 <kbd>Shift Ctrl Z</kbd></button>
+   <button data-edit-command="history">重做历史 <span class="menu-arrow">›</span></button>
+   <span class="menu-separator"></span>
+   <button data-edit-command="adjust-last">调整上一步操作… <kbd>F9</kbd></button>
+   <button data-edit-command="repeat-last">重复上一步 <kbd>Shift R</kbd></button>
+   <button data-edit-command="repeat-history">重复历史…</button>
+   <span class="menu-separator"></span>
+   <button data-edit-command="search">菜单搜索… <kbd>F3</kbd></button>
+   <span class="menu-separator"></span>
+   <button data-edit-command="rename">重命名活动项… <kbd>F2</kbd></button>
+   <button data-edit-command="duplicate">复制活动项… <kbd>Ctrl F2</kbd></button>
+   <span class="menu-separator"></span>
+   <button data-edit-command="lock" class="menu-check"><span id="lock-check">☐</span> 锁定物体模式</button>
+   <button data-edit-command="preferences">⚙ 偏好设置… <kbd>C</kbd></button>
+  </div></details>
   <details><summary>渲染</summary><div class="help">敬请期待</div></details>
-  <details><summary>窗口</summary><div><button data-assets data-fold-command aria-controls="assets" aria-expanded="false">显示或隐藏资源库</button><button id="toggle-map" data-fold-command>显示或隐藏小地图</button><button data-view="iso" data-fold-command>斜视</button><button data-view="top" data-fold-command>俯视</button><button data-view="side" data-fold-command>侧视</button></div></details>
-  <details><summary>帮助</summary><div class="help">左键抓纸 · 右键旋转视角<br>中键平移 · 滚轮缩放 · Esc 取消</div></details>
+  <details id="window-menu"><summary>窗口</summary><div class="window-menu-panel">
+   <button data-window-command="new-window">新建窗口</button>
+   <button data-window-command="new-main-window">新建主窗口</button>
+   <span class="menu-separator"></span>
+   <button data-window-command="fullscreen">⛶ 切换窗口全屏</button>
+   <span class="menu-separator"></span>
+   <button data-window-command="next-workspace">后一个工作区 <kbd>Ctrl PageDown</kbd></button>
+   <button data-window-command="previous-workspace">前一个工作区 <kbd>Ctrl PageUp</kbd></button>
+   <button data-window-command="statusbar" class="menu-check"><span id="statusbar-check">☑</span> 显示状态栏</button>
+   <span class="menu-separator"></span>
+   <button data-window-command="screenshot">保存屏幕截图</button>
+   <button data-window-command="editor-screenshot">保存屏幕截图(编辑器)</button>
+   <span class="menu-separator"></span>
+   <button data-window-command="console">切换系统控制台</button>
+   <span class="menu-separator"></span>
+   <button data-assets data-fold-command aria-controls="assets" aria-expanded="false">显示或隐藏资源库</button>
+   <button id="toggle-map" data-fold-command>显示或隐藏小地图</button>
+   <button data-view="iso" data-fold-command>斜视</button><button data-view="top" data-fold-command>俯视</button><button data-view="side" data-fold-command>侧视</button>
+  </div></details>
+  <details id="help-menu"><summary>帮助</summary><div class="help-menu-panel">
+   <button data-help-command="manual">◎ 手册</button>
+   <button data-help-command="release">发布说明</button>
+   <button data-help-command="tutorial">教程</button>
+   <button data-help-command="support">支持</button>
+   <button data-help-command="community">用户社区</button>
+   <span class="menu-separator"></span>
+   <button data-help-command="report">◎ 报告问题</button>
+   <button data-help-command="debug">调试模式 <span id="debug-check">☐</span></button>
+   <button data-help-command="save-log">保存运行日志</button>
+   <button data-help-command="save-system-info">保存系统信息</button>
+   <span class="menu-separator"></span>
+   <div class="help-tip">左键抓纸 · 右键旋转视角<br>中键平移 · 滚轮缩放 · Esc 取消</div>
+  </div></details>
  </nav>
  <nav class="workspaces" aria-label="工作区">
   <button data-workspace="sim" aria-pressed="true">仿真</button>
@@ -17,6 +89,7 @@
   <button data-workspace="layout" aria-pressed="false">布置</button>
   <button data-workspace="show" aria-pressed="false">演示</button>
   <button data-workspace="make" aria-pressed="false">制作</button>
+  <button data-workspace="game" aria-pressed="false">游戏</button>
  </nav>
 </header>
 <main id="fold-workspace">
@@ -44,8 +117,22 @@
    <div id="viewport"></div>
    <div class="tool-dock">
     <nav class="tools" aria-label="折纸工具">
-     <button id="grab" title="手" aria-pressed="true"><span class="tool-icon" aria-hidden="true">✋</span><span>手</span></button>
-     <button id="fold" title="沿中线折叠" aria-pressed="false"><span class="tool-icon" aria-hidden="true">◩</span><span>沿中线折叠</span></button>
+     <button id="grab" data-tool="hand" title="手 · 选择、移动、旋转" aria-pressed="true"><span class="tool-icon" aria-hidden="true">✋</span><span>手</span></button>
+     <button id="fold" data-tool="crease" title="压痕笔 · 确定弯折线" aria-pressed="false"><span class="tool-icon" aria-hidden="true">╱</span><span>压痕笔</span></button>
+     <button data-tool="pencil" title="铅笔 · 绘制参考线"><span class="tool-icon" aria-hidden="true">✎</span><span>铅笔</span></button>
+     <button data-tool="pen" title="水笔 · 绘制痕迹"><span class="tool-icon" aria-hidden="true">🖊</span><span>水笔</span></button>
+     <button data-tool="glue" title="胶水 · 框选或圆形涂胶"><span class="tool-icon" aria-hidden="true">●</span><span>胶水</span></button>
+     <button data-tool="bucket" title="颜料桶 · 填充区域"><span class="tool-icon" aria-hidden="true">▣</span><span>颜料桶</span></button>
+     <button data-tool="knife" title="小刀 · 分割纸面"><span class="tool-icon" aria-hidden="true">⌁</span><span>小刀</span></button>
+     <button data-tool="ruler" title="尺子 · 测量边长和距离"><span class="tool-icon" aria-hidden="true">▤</span><span>尺子</span></button>
+     <button data-tool="eraser" title="橡皮 · 擦除标记"><span class="tool-icon" aria-hidden="true">▰</span><span>橡皮</span></button>
+     <button data-tool="bezier" title="钢笔 · 创建路径"><span class="tool-icon" aria-hidden="true">⌒</span><span>钢笔</span></button>
+     <button data-tool="compass" title="圆规 · 绘制圆和圆弧"><span class="tool-icon" aria-hidden="true">⊙</span><span>圆规</span></button>
+     <button data-tool="scraper" title="小刮刀 · 处理胶水连接"><span class="tool-icon" aria-hidden="true">◢</span><span>小刮刀</span></button>
+     <button data-tool="clamp" title="固定夹子 · 临时固定"><span class="tool-icon" aria-hidden="true">⊣</span><span>固定夹子</span></button>
+     <button data-tool="punch" title="打孔器 · 打圆孔"><span class="tool-icon" aria-hidden="true">○</span><span>打孔器</span></button>
+     <button data-tool="stapler" title="订书机 · 固定纸样"><span class="tool-icon" aria-hidden="true">⌗</span><span>订书机</span></button>
+     <button data-tool="edit" title="编辑 · 编辑纸样控制点"><span class="tool-icon" aria-hidden="true">✥</span><span>编辑</span></button>
     </nav>
     <div id="tool-resize" role="separator" aria-label="调整工具栏宽度" aria-orientation="vertical" aria-valuemin="112" aria-valuemax="280" aria-valuenow="184" tabindex="0"></div>
    </div>
@@ -66,6 +153,7 @@
   <section class="inspector" aria-label="属性"><h2>属性 <span id="selected-name">试折纸张</span></h2>
    <nav id="property-tabs" class="property-tabs" aria-label="属性分类" role="tablist" aria-orientation="vertical">
     <button id="property-object" type="button" role="tab" aria-selected="false" aria-controls="mechanism-properties" data-property="object" title="物体" aria-label="物体">▣</button>
+    <button id="property-glue" type="button" role="tab" aria-selected="false" aria-controls="glue-properties" data-property="glue" title="粘合" aria-label="粘合">▰</button>
     <button id="property-constraints" type="button" role="tab" aria-selected="false" aria-controls="property-placeholder" data-property="constraints" title="限制器" aria-label="限制器">⌖</button>
     <button id="property-modifiers" type="button" role="tab" aria-selected="false" aria-controls="property-placeholder" data-property="modifiers" title="修改器" aria-label="修改器">⌘</button>
     <button id="property-texture" type="button" role="tab" aria-selected="false" aria-controls="property-placeholder" data-property="texture" title="纹理" aria-label="纹理">▧</button>
@@ -81,7 +169,16 @@
    <div id="mechanism-properties" role="tabpanel" aria-labelledby="property-object" hidden>
     <details open><summary>立体机构</summary>
      <form id="mechanism-form">
-      <label>粘贴朝向 <select id="mechanism-facing"><option value="up">朝上</option><option value="down">朝下</option></select></label>
+      <details open><summary>位置 mm</summary>
+       <label><span data-scrub="mechanism-position-x">X</span><input id="mechanism-position-x" type="number" step="any" value="0" required></label>
+       <label><span data-scrub="mechanism-position-y">Y</span><input id="mechanism-position-y" type="number" step="any" value="0" required></label>
+       <label><span data-scrub="mechanism-position-z">Z</span><input id="mechanism-position-z" type="number" step="any" value="0" required></label>
+      </details>
+      <details open><summary>旋转角度 °</summary>
+       <label><span data-scrub="mechanism-rotation-x">X</span><input id="mechanism-rotation-x" type="number" step="any" value="0" required></label>
+       <label><span data-scrub="mechanism-rotation-y">Y</span><input id="mechanism-rotation-y" type="number" step="any" value="0" required></label>
+       <label><span data-scrub="mechanism-rotation-z">Z</span><input id="mechanism-rotation-z" type="number" step="any" value="0" required></label>
+      </details>
       <label><span data-scrub="mechanism-offset-y">Y 轴位置 mm</span><input id="mechanism-offset-y" type="number" step="any" value="0" required></label>
       <p class="property-hint">Y 沿书脊，X 横跨书页，Z 为高度。</p>
       <label><span data-scrub="mechanism-scale-x">缩放 X</span><input id="mechanism-scale-x" type="number" min=".01" step="any" value="1" required></label>
@@ -90,14 +187,39 @@
      </form>
     </details>
    </div>
+   <div id="glue-properties" role="tabpanel" aria-labelledby="property-glue" hidden>
+    <details open><summary>粘合面</summary>
+     <div id="glue-face-list" class="glue-face-list" role="listbox" aria-label="粘合面">
+      <button type="button" data-glue-face="0" role="option" aria-selected="true" tabindex="0"><span class="glue-face-number">1</span><span class="glue-face-name">左侧粘合面</span></button>
+      <button type="button" data-glue-face="1" role="option" aria-selected="false" tabindex="-1"><span class="glue-face-number">2</span><span class="glue-face-name">右侧粘合面</span></button>
+     </div>
+     <section id="glue-face-editor" aria-live="polite">
+      <h3 id="glue-face-editor-title">粘合面 1 · 左侧</h3>
+      <form id="glue-form">
+      <label>粘合面朝向 <select id="glue-facing"><option value="up">朝上</option><option value="down">朝下</option></select></label>
+      <p class="property-hint">朝上和朝下表示粘合面位于对应立体面的哪一侧。</p>
+      <details open><summary>位置 mm</summary>
+       <label><span data-scrub="glue-position-x">X</span><input id="glue-position-x" type="number" step="any" value="0" required></label>
+       <label><span data-scrub="glue-position-y">Y</span><input id="glue-position-y" type="number" step="any" value="0" required></label>
+       <label><span data-scrub="glue-position-z">Z</span><input id="glue-position-z" type="number" step="any" value="0" required></label>
+      </details>
+      <details open><summary>旋转角度 °</summary>
+       <label><span data-scrub="glue-rotation-x">X</span><input id="glue-rotation-x" type="number" step="any" value="0" required></label>
+       <label><span data-scrub="glue-rotation-y">Y</span><input id="glue-rotation-y" type="number" step="any" value="0" required></label>
+       <label><span data-scrub="glue-rotation-z">Z</span><input id="glue-rotation-z" type="number" step="any" value="0" required></label>
+      </details>
+      </form>
+     </section>
+    </details>
+   </div>
    <div id="property-placeholder" role="tabpanel" aria-live="polite" hidden></div>
    <div id="property-physics-panel" role="tabpanel" aria-labelledby="property-physics">
    <div id="paper-properties">
     <details id="material-panel" open><summary>纸张规格 · 普通打印纸</summary>
      <form id="paper-form">
-      <label>宽度 mm <input id="paper-width" type="number" min="20" max="160" step="1" value="80" required></label>
-      <label>长度 mm <input id="paper-height" type="number" min="20" max="160" step="1" value="80" required></label>
-      <label>厚度 mm <input id="paper-thickness" type="number" min=".05" max="1" step=".01" value=".20" required></label>
+      <label><span data-scrub="paper-width">宽度 mm</span><input id="paper-width" type="number" min="20" max="160" step="1" value="80" required></label>
+      <label><span data-scrub="paper-height">长度 mm</span><input id="paper-height" type="number" min="20" max="160" step="1" value="80" required></label>
+      <label><span data-scrub="paper-thickness">厚度 mm</span><input id="paper-thickness" type="number" min=".05" max="1" step=".01" value=".10" required></label>
       <button type="submit">应用并重置纸张</button>
      </form>
     </details>
@@ -107,6 +229,9 @@
      <section id="fold-controls" hidden><label for="angle">目标角度 <output id="angle-value">0°</output></label><input id="angle" type="range" min="0" max="180" value="0"></section>
     </details>
    </div>
+   <details id="page-appearance" open hidden><summary>书页显示</summary>
+      <label><span data-scrub="page-opacity">翻页纸不透明度</span><input id="page-opacity" type="number" min="0" max="1" step=".05" value="1" required></label>
+   </details>
    <div id="desk-properties" hidden><details open><summary>视口显示</summary><label class="choice"><input id="desk-visible" type="checkbox" checked> 显示工作台</label><label class="choice"><input type="checkbox" id="grid" checked> 工作台网格</label></details></div>
    <details id="viewport-properties" open><summary>视口显示</summary><label class="choice"><input type="checkbox" id="wire"> 三角网格</label></details>
    </div>
@@ -117,14 +242,22 @@
  </aside>
 </main>
 <section id="workspace-preview" class="workspace-preview" hidden aria-labelledby="workspace-title">
- <div><h1 id="workspace-title"></h1><p id="workspace-description"></p><small>敬请期待</small></div>
+ <div class="workspace-preview-content">
+  <h1 id="workspace-title"></h1><p id="workspace-description"></p>
+  <div id="production-workspace" hidden></div>
+  <div id="game-workspace" hidden><small>暂时无</small></div>
+ </div>
 </section>
 <footer><span id="status" role="status">正在启动仿真…</span><div id="simulation-controls" aria-label="立体书控制">
  <button type="button" data-book-pose="expanded">展开</button><button type="button" data-book-pose="half">半开</button><button type="button" data-book-pose="closed">闭合</button>
  <label for="simulation-progress"><span>闭合</span><input id="simulation-progress" type="range" min="0" max="100" value="50" aria-label="书页开合进度"><span>展开</span><output id="simulation-progress-value">50%</output></label>
  <button type="button" id="previous-page">上一页</button><output id="current-page">1 / 10</output><button type="button" id="next-page">下一页</button>
+ </div><div id="demo-controls" aria-label="演示控制" hidden>
+  <label for="demo-view-preset">观察角度</label><select id="demo-view-preset"><option value="iso">斜视</option><option value="top">俯视</option><option value="side">侧视</option><option value="front">正视</option></select>
+  <button type="button" id="demo-play">暂停</button><button type="button" id="demo-replay">重新播放</button>
  </div><span id="metrics">仿真模式</span></footer>
 <button id="crease" hidden aria-pressed="false" aria-label="选择纸张中线"></button>
+<button id="reset" hidden type="button" aria-label="重置纸张"></button>
 <div id="scene-menu" popover="manual" role="menu" aria-label="场景集合操作"></div>
 <dialog id="scene-rename" aria-labelledby="scene-rename-title">
  <form method="dialog">
@@ -133,5 +266,18 @@
   <div><button type="button" id="scene-rename-cancel">取消</button><button type="submit">确定</button></div>
  </form>
 </dialog>
+<dialog id="shortcut-dialog" aria-labelledby="shortcut-dialog-title">
+ <form method="dialog">
+  <h3 id="shortcut-dialog-title">设置快捷键</h3>
+  <p id="shortcut-dialog-command"></p>
+  <input id="shortcut-capture" aria-label="快捷键输入" readonly placeholder="请按下快捷键">
+  <div><button type="button" id="shortcut-cancel">取消</button><button type="submit">确定</button></div>
+ </form>
+</dialog>
+<div id="shortcut-menu" popover="manual" role="menu" aria-label="快捷键操作">
+ <button type="button" data-shortcut-action="edit">设置快捷键</button>
+ <button type="button" data-shortcut-action="reset">恢复默认快捷键</button>
+</div>
+<input id="project-file-input" type="file" accept=".paperfold,.json,application/json" hidden>
 <script type="module" src="/src/main.js"></script>
 </body></html>

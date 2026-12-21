@@ -1,12 +1,15 @@
 import * as THREE from 'three';
+import { createPaperShell } from './paper-shell.js';
 import { PaperSolver } from './solver.ts';
 import { mechanismProperties } from './mechanism-properties.js';
 
 // Panels and glue tabs share particle indices along every connecting edge.
 export function createVFold(width,height,thickness,index,options={},shape='triangle'){
   const properties=mechanismProperties(options);
-  const facing=properties.facing==='down'?-1:1;
-  const clearance=thickness/2+.06;
+  const hasExplicitGlueFaces=Array.isArray(options.glueFaces);
+  const facing=hasExplicitGlueFaces?1:(properties.facing==='down'?-1:1);
+  const glueFaceOptions=new Map([['left',properties.glueFaces[0]],['right',properties.glueFaces[1]]]);
+  const glueGap=.01;
   const reach=Math.min(width,height)*.3;
   const depth=reach*.8;
   const rise=reach*.9;
@@ -15,14 +18,28 @@ export function createVFold(width,height,thickness,index,options={},shape='trian
   const offset=[-depth/length*tabWidth,0,-reach/length*tabWidth];
   const origin=[0,0,0],left=[-reach,0,depth],right=[reach,0,depth],apex=[0,rise,0];
   const plus=(a,b)=>a.map((v,i)=>v+b[i]);
-  const positions=[],panels=[],tabs=[],bendSpans=[],glue=new Map(),lookup=new Map();
+  const positions=[],panels=[],tabs=[],bendSpans=[],glue=new Map(),glueVertices=new Map(),lookup=new Map();
   const divisions=5;
+  function rotateObjectPoint(point){
+    const [rx,ry,rz]=['x','y','z'].map(axis=>properties.rotation[axis]*Math.PI/180);
+    let [x,y,z]=point;
+    const cx=Math.cos(rx),sx=Math.sin(rx),cy=Math.cos(ry),sy=Math.sin(ry),cz=Math.cos(rz),sz=Math.sin(rz);
+    [y,z]=[y*cx-z*sx,y*sx+z*cx];
+    [x,z]=[x*cy+z*sy,-x*sy+z*cy];
+    [x,y]=[x*cz-y*sz,x*sz+y*cz];
+    return [x+properties.position.x,y+properties.position.y,z+properties.position.z];
+  }
   function vertex(point,side){
     point=[point[0]*properties.scaleX,point[1]*properties.scaleZ*facing,point[2]*properties.scaleY-properties.offsetY];
+    point=rotateObjectPoint(point);
     const key=point.map(v=>v.toFixed(6)).join(',');
     let id=lookup.get(key);
     if(id===undefined){id=positions.length;positions.push(point);lookup.set(key,id);}
-    if(side)glue.set(id,side);
+    if(side){
+      glue.set(id,side);
+      if(!glueVertices.has(side))glueVertices.set(side,new Set());
+      glueVertices.get(side).add(id);
+    }
     return id;
   }
   function triangle(a,b,c,indices,side){
@@ -57,6 +74,28 @@ export function createVFold(width,height,thickness,index,options={},shape='trian
   const rightOffset=[-offset[0],0,offset[2]];
   triangle(origin,right,plus(right,rightOffset),tabs,'right');
   triangle(origin,plus(right,rightOffset),rightOffset,tabs,'right');
+  if(facing<0)for(const indices of [panels,tabs])for(let i=0;i<indices.length;i+=3){
+    [indices[i+1],indices[i+2]]=[indices[i+2],indices[i+1]];
+  }
+  function rotatePoint(point,rotation){
+    const [rx,ry,rz]=rotation.map(value=>value*Math.PI/180);
+    let [x,y,z]=point;
+    const cx=Math.cos(rx),sx=Math.sin(rx),cy=Math.cos(ry),sy=Math.sin(ry),cz=Math.cos(rz),sz=Math.sin(rz);
+    [y,z]=[y*cx-z*sx,y*sx+z*cx];
+    [x,z]=[x*cy+z*sy,-x*sy+z*cy];
+    [x,y]=[x*cz-y*sz,x*sz+y*cz];
+    return [x,y,z];
+  }
+  for(const [side,ids] of glueVertices){
+    const face=glueFaceOptions.get(side);
+    const center=[0,0,0];
+    ids.forEach(id=>center.forEach((_,axis)=>center[axis]+=positions[id][axis]/ids.size));
+    ids.forEach(id=>{
+      const relative=positions[id].map((value,axis)=>value-center[axis]);
+      const rotated=rotatePoint(relative,[face.rotation.x,face.rotation.y,face.rotation.z]);
+      positions[id]=rotated.map((value,axis)=>value+center[axis]+face.position[['x','y','z'][axis]]);
+    });
+  }
   const creaseLines=[[origin,apex],[origin,left],[origin,right]];
   const creases=[];
   for(const [a,b] of creaseLines){
@@ -67,20 +106,12 @@ export function createVFold(width,height,thickness,index,options={},shape='trian
   const solver=new PaperSolver({width,height,thickness,floor:-Infinity,
     mesh:{positions,triangles:[...panels,...tabs],creases,bendSpans}});
   const mesh=new THREE.Group();
-  const attribute=new THREE.Float32BufferAttribute(new Float32Array(positions.length*3),3);
-  function surface(indices,color){
-    const geometry=new THREE.BufferGeometry();
-    geometry.setAttribute('position',attribute);
-    geometry.setIndex(indices);
-    const material=new THREE.MeshStandardMaterial({color,roughness:.86,side:THREE.DoubleSide,flatShading:true,
-      polygonOffset:indices===tabs,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
-    const object=new THREE.Mesh(geometry,material);
-    object.frustumCulled=false;
-    mesh.add(object);
-    return object;
-  }
-  surface(panels,index%2?'#c7b1df':'#f1d6e8');
-  surface(tabs,'#e5b56c');
+  const shell=createPaperShell(positions.length,[panels,tabs],thickness);
+  const materials=[index%2?'#c7b1df':'#f1d6e8','#e5b56c'].map(color=>
+    new THREE.MeshStandardMaterial({color,roughness:.86,flatShading:true}));
+  const paper=new THREE.Mesh(shell.geometry,materials);
+  paper.frustumCulled=false;
+  mesh.add(paper);
   let angle=0;
   let base=0;
   let sampleRight;
@@ -98,12 +129,41 @@ export function createVFold(width,height,thickness,index,options={},shape='trian
     }
   }
   function sync(){
-    solver.positions.forEach((p,i)=>attribute.setXYZ(i,...p));
-    attribute.needsUpdate=true;
-    mesh.children.forEach(object=>object.geometry.computeVertexNormals());
+    shell.update(i=>solver.positions[i]);
   }
   // Page planes define unilateral contact, with glue particles exactly attached.
-  solver.projectContact=point=>{
+  const contactPoint=[0,0,0];
+  const faceFacing=()=>hasExplicitGlueFaces?1:(properties.facing==='down'?-1:1);
+  const panelNormals={
+    left:(()=>{
+      const normal=[
+        left[1]*apex[2]-left[2]*apex[1],
+        left[2]*apex[0]-left[0]*apex[2],
+        left[0]*apex[1]-left[1]*apex[0],
+      ];
+      const length=Math.hypot(...normal)||1;
+      return normal.map(value=>value/length);
+    })(),
+    right:(()=>{
+      const normal=[
+        apex[1]*right[2]-apex[2]*right[1],
+        apex[2]*right[0]-apex[0]*right[2],
+        apex[0]*right[1]-apex[1]*right[0],
+      ];
+      const length=Math.hypot(...normal)||1;
+      return normal.map(value=>value/length);
+    })(),
+  };
+  solver.projectContact=(point,vertex,finalPass)=>{
+    if(boundRight&&boundLeft){
+      // Book pages are world-space bodies; the mechanism uses the moving
+      // spread's local origin. Glue constraints already hold their own side.
+      contactPoint[0]=point[0];contactPoint[1]=point[1]+base;contactPoint[2]=point[2];
+      if(finalPass||glue.get(vertex)!=='left')boundLeft.contact(contactPoint,solver.collisionRadius+boundLeft.solver.collisionRadius,faceFacing(vertex));
+      if(finalPass||glue.get(vertex)!=='right')boundRight.contact(contactPoint,solver.collisionRadius+boundRight.solver.collisionRadius,faceFacing(vertex));
+      point[0]=contactPoint[0];point[1]=contactPoint[1]-base;point[2]=contactPoint[2];
+      return;
+    }
     if(point[1]*facing<0)point[1]=0;
     const normal=[-sine*facing,cosine*facing,0];
     const distance=point[0]*normal[0]+point[1]*normal[1];
@@ -135,14 +195,25 @@ export function createVFold(width,height,thickness,index,options={},shape='trian
         // binding() lists both triangle halves with the same downward winding.
         const nx=uz*vy-uy*vz,ny=ux*vz-uz*vx,nz=uy*vx-ux*vy;
         const length=Math.hypot(nx,ny,nz)||1;
-        const gap=clearance*facing/length;
-        attachment.offset[0]=nx*gap;
-        attachment.offset[1]=ny*gap-base;
-        attachment.offset[2]=nz*gap;
+        const gap=(solver.collisionRadius+attachment.target.collisionRadius+glueGap)/length;
+        const side=glue.get(attachment.vertex);
+        if(!hasExplicitGlueFaces){
+          const legacyGap=gap*faceFacing(attachment.vertex);
+          attachment.offset[0]=nx*legacyGap;
+          attachment.offset[1]=ny*legacyGap-base;
+          attachment.offset[2]=nz*legacyGap;
+        }else{
+          const normal=panelNormals[side];
+          const direction=glueFaceOptions.get(side)?.facing==='down'?-1:1;
+          const lift=thickness*.5+.06;
+          attachment.offset[0]=nx*gap+normal[0]*lift*direction;
+          attachment.offset[1]=ny*gap-base+normal[1]*lift*direction;
+          attachment.offset[2]=nz*gap+normal[2]*lift*direction;
+        }
       }
       return attachments;
     },
-    setWireframe(value){mesh.children.forEach(object=>object.material.wireframe=value);},
+    setWireframe(value){materials.forEach(material=>material.wireframe=value);},
     update(nextAngle,nextBase,rightSurface,leftSurface){
       angle=nextAngle;cosine=Math.cos(angle);sine=Math.sin(angle);base=nextBase;mesh.position.y=base;
       sampleRight=rightSurface;sampleLeft=leftSurface;
@@ -152,6 +223,6 @@ export function createVFold(width,height,thickness,index,options={},shape='trian
     sync,
     getState(){return solver.getState();},
     restoreState(state){const restored=solver.restoreState(state);sync();return restored;},
-    dispose(){mesh.children.forEach(object=>{object.geometry.dispose();object.material.dispose();});},
+    dispose(){shell.geometry.dispose();materials.forEach(material=>material.dispose());},
   };
 }

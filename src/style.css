@@ -18,7 +18,34 @@ input { accent-color:#ffc7e1 }
 .menus summary { list-style:none;cursor:pointer;padding:5px 8px;border-radius:4px }
 .menus details>div { position:absolute;top:100%;left:0;min-width:155px;background:#25293e;border:1px solid #596182;padding:5px;box-shadow:0 4px 12px #0007 }
 .menus details button { display:block;width:100%;text-align:left;margin-block:2px }
+.menus .file-menu-panel { min-width:245px;padding:5px 4px }
+.menus .edit-menu-panel { min-width:245px;padding:5px 4px }
+.menus .window-menu-panel { min-width:245px;padding:5px 4px }
+.menus .help-menu-panel { min-width:205px;padding:5px 4px }
+.menus .file-menu-panel>button { display:flex;align-items:center;justify-content:space-between;gap:18px;padding:5px 8px;border-color:transparent;background:transparent }
+.menus .edit-menu-panel>button { display:flex;align-items:center;justify-content:space-between;gap:18px;padding:5px 8px;border-color:transparent;background:transparent }
+.menus .window-menu-panel>button { display:flex;align-items:center;justify-content:space-between;gap:18px;padding:5px 8px;border-color:transparent;background:transparent }
+.menus .help-menu-panel>button { display:flex;align-items:center;justify-content:space-between;gap:18px;padding:5px 8px;border-color:transparent;background:transparent }
+.menus .file-menu-panel>button:hover,.menus .file-menu-panel>button:focus-visible { background:#43496a }
+.menus .edit-menu-panel>button:hover,.menus .edit-menu-panel>button:focus-visible { background:#43496a }
+.menus .window-menu-panel>button:hover,.menus .window-menu-panel>button:focus-visible { background:#43496a }
+.menus .help-menu-panel>button:hover,.menus .help-menu-panel>button:focus-visible { background:#43496a }
+.menus .edit-menu-panel .menu-check { justify-content:flex-start;gap:7px }
+.menu-check span { width:14px;color:#f1f1f2 }
+.window-menu-panel .menu-check { justify-content:flex-start;gap:7px }
+.menu-arrow { color:#aeb3ca;margin-left:auto;font-size:16px }
+.menus kbd { color:#9da2bd;font:11px "IBM Plex Mono",monospace;white-space:nowrap }
+.menu-separator { display:block;height:1px;margin:5px 3px;background:#454b68 }
+.menu-submenu { position:relative }
+.menu-submenu>summary { display:flex;align-items:center;justify-content:space-between;padding:5px 8px;list-style:none }
+.menu-submenu>summary::after { content:'›';color:#aeb3ca }
+.menu-submenu>div { top:-6px!important;left:100%!important;margin-left:2px;min-width:180px!important }
+.menu-submenu[open]>summary,.menu-submenu>summary:hover { background:#43496a }
 .help { white-space:nowrap;line-height:1.8 }
+.help-tip { padding:6px 8px;color:#c1c4dc;line-height:1.8;white-space:nowrap }
+body.debug-mode::after { content:'DEBUG';position:fixed;right:6px;top:4px;z-index:20;color:#ffb7c8;font:10px "IBM Plex Mono",monospace;pointer-events:none }
+body.hide-statusbar { grid-template-rows:30px minmax(0,1fr) 0 }
+body.hide-statusbar footer { display:none }
 .workspaces { margin-left:10px }
 .workspaces button { border-color:transparent }
 main { display:grid;grid-template-columns:34px minmax(0,1fr) clamp(220px,20vw,320px);min-height:0 }
@@ -28,6 +55,10 @@ main { display:grid;grid-template-columns:34px minmax(0,1fr) clamp(220px,20vw,32
 #viewport canvas { width:100%;height:100%;display:block;touch-action:none;cursor:grab }
 #viewport canvas.folding { cursor:crosshair }
 #viewport canvas.dragging { cursor:grabbing }
+#viewport canvas[data-tool="pencil"],#viewport canvas[data-tool="pen"],#viewport canvas[data-tool="bezier"] { cursor:crosshair }
+#viewport canvas[data-tool="knife"] { cursor:cell }
+#viewport canvas[data-tool="ruler"] { cursor:col-resize }
+#viewport canvas[data-tool="eraser"] { cursor:not-allowed }
 #viewport canvas.blocked.dragging { cursor:not-allowed }
 #viewport canvas.orbiting { cursor:move }
 .view-body { --tool-width:184px }
@@ -37,6 +68,7 @@ main { display:grid;grid-template-columns:34px minmax(0,1fr) clamp(220px,20vw,32
 .tools button:last-child { border-bottom:0 }
 .tools button:hover { background:#3d4059 }
 .tools button[aria-pressed=true] { color:#fff;background:#475f8e }
+.tools button[data-tool]:not([aria-pressed=true]) .tool-icon { color:#c3c7df }
 .tool-icon { width:24px;height:24px;display:grid;place-items:center;flex:none;border-radius:50%;background:#a9afc8;color:#252b45;font-size:16px }
 #tool-resize { width:7px;flex:none;cursor:ew-resize;touch-action:none }
 #tool-resize:hover,#tool-resize:focus-visible,.tool-dock.resizing #tool-resize { background:#9babdf }
@@ -113,6 +145,8 @@ input[type=number] { width:82px;padding:4px;background:#1e2234;border:1px solid 
 #angle-value { float:right }
 footer { justify-content:space-between;padding:0 10px;background:#202335;border-top:1px solid #454b65;font-size:11px;color:#c1c4dc }
 #simulation-controls { display:flex;align-items:center;gap:7px;min-width:650px;justify-content:center }
+#demo-controls { display:flex;align-items:center;gap:7px;min-width:420px;justify-content:center }
+#demo-controls select { padding:4px;background:#1e2234;color:inherit;border:1px solid #4c5573;border-radius:4px }
 #simulation-controls button { white-space:nowrap }
 #simulation-controls button:disabled { opacity:.45;cursor:default }
 #simulation-controls label { display:flex;align-items:center;gap:6px;margin:0 4px }
@@ -123,8 +157,13 @@ body:has(#simulation-controls:not([hidden])) { grid-template-rows:30px minmax(0,
 body:has(#simulation-controls:not([hidden])) footer { gap:6px }
 body:has(#simulation-controls:not([hidden])) #status { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 }
 body:has(#simulation-controls:not([hidden])) #metrics { flex:0 0 auto }
+body:has(#demo-controls:not([hidden])) { grid-template-rows:30px minmax(0,1fr) 44px }
+body:has(#demo-controls:not([hidden])) footer { gap:6px }
+body:has(#demo-controls:not([hidden])) #status { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 }
+body:has(#demo-controls:not([hidden])) #metrics { flex:0 0 auto }
 @media(max-width:1150px){
   #simulation-controls { min-width:0;flex:1;gap:4px }
+  #demo-controls { min-width:0;flex:1;gap:4px }
   #simulation-progress { width:100%;min-width:55px }
   #simulation-controls label { flex:1;min-width:0 }
   body:has(#simulation-controls:not([hidden])) #status { display:none }
@@ -138,6 +177,17 @@ body:has(#simulation-controls:not([hidden])) #metrics { flex:0 0 auto }
 .workspace-preview h1 { margin:0 0 14px;color:#ffe4f6;font-size:26px }
 .workspace-preview p { margin:0 0 18px;color:#d9cbe9;line-height:1.6 }
 .workspace-preview small { color:#ffc7e1 }
+.workspace-preview-content { width:min(1040px,100%);height:100%;overflow:auto;padding:12px 8px 28px;box-sizing:border-box }
+.production-header { text-align:left;margin-bottom:14px }
+.production-header h2 { margin:0 0 5px;color:#ffe4f6 }
+.production-header p { margin:0;color:#bfc5df }
+#production-workspace { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;text-align:left }
+.production-step { display:flex;flex-direction:column;min-height:270px;padding:16px;background:#252a42;border:1px solid #515b80;border-radius:8px;box-shadow:0 8px 20px #1115 }
+.production-step h3 { margin:0 0 10px;color:#ffe4f6;font-size:16px }
+.production-step p { margin:0 0 10px;font-size:12px;color:#c8cce0 }
+.production-step ul { flex:1;margin:0 0 14px;padding-left:20px;color:#e1e3ee;font-size:12px;line-height:1.7 }
+.production-step button { align-self:flex-start;padding:7px 10px }
+@media(max-width:900px){#production-workspace{grid-template-columns:1fr}.production-step{min-height:0}}
 
 .outliner .empty-group { margin:2px 0 6px 16px;color:#aaaac3;font-size:11px }
 .outliner summary,.outliner .layer button { overflow-wrap:anywhere }
@@ -150,8 +200,26 @@ body:has(#simulation-controls:not([hidden])) #metrics { flex:0 0 auto }
 #scene-rename form { display:grid;gap:8px }
 #scene-name { min-width:0;padding:6px;background:#1e2234;color:inherit;border:1px solid #4c5573;border-radius:4px }
 #scene-rename form div { display:flex;justify-content:flex-end;gap:6px }
+#shortcut-dialog { min-width:300px;padding:14px;background:#25293e;color:inherit;border:1px solid #596182;border-radius:5px;box-shadow:0 4px 12px #0007 }
+#shortcut-dialog::backdrop { background:#11132099 }
+#shortcut-dialog form { display:grid;gap:10px }
+#shortcut-dialog h3 { margin:0;color:#ffe4f6;font-size:14px }
+#shortcut-dialog p { margin:0;color:#c1c4dc }
+#shortcut-capture { padding:8px;background:#1e2234;color:#ffe4f6;border:1px solid #7b638d;border-radius:4px;text-align:center;font:13px "IBM Plex Mono",monospace }
+#shortcut-dialog form div { display:flex;justify-content:flex-end;gap:6px }
+#shortcut-menu { position:fixed;inset:auto;margin:0;min-width:170px;padding:4px;background:#25293e;color:inherit;border:1px solid #596182;border-radius:5px;box-shadow:0 4px 12px #0007 }
+#shortcut-menu button { display:block;width:100%;padding:6px 8px;text-align:left;border-color:transparent;background:transparent }
+#shortcut-menu button:hover,#shortcut-menu button:focus-visible { background:#43496a }
 
 #mechanism-facing { padding:4px;background:#1e2234;color:inherit;border:1px solid #4c5573;border-radius:4px }
+.glue-face-list { display:grid;grid-template-columns:1fr;gap:3px;max-height:176px;overflow:auto;padding:5px;margin:5px 0 12px;background:#1a1d2c;border:1px solid #444b65;border-radius:5px }
+.glue-face-list button { display:flex;align-items:center;gap:9px;min-height:32px;padding:5px 8px;text-align:left;background:#25293e;color:#c9cce0;border:1px solid transparent;border-radius:4px }
+.glue-face-list button[aria-selected=true] { background:#3b4261;border-color:#8799cc;color:#fff }
+.glue-face-list button:focus-visible { outline:2px solid #ffc7e1;outline-offset:1px }
+.glue-face-number { display:grid;place-items:center;width:20px;height:20px;flex:none;background:#171a28;border:1px solid #67708f;border-radius:3px;color:#ffe4f6;font:11px "IBM Plex Mono",monospace }
+.glue-face-name { flex:1 }
+#glue-face-editor { padding:10px;background:#22263a;border:1px solid #454c68;border-radius:5px }
+#glue-face-editor h3 { margin:0 0 10px;color:#ffe4f6;font-size:13px }
 .property-hint { margin:2px 0 6px;font-size:11px;color:#b5bcd3;line-height:1.5 }
 [data-scrub] { cursor:ew-resize;touch-action:none }
 

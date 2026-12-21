@@ -51,7 +51,8 @@ test('book pages and V-fold solve together with two-way glue constraints',()=>{
     for(let i=0;i<=160;i++){
       const angle=Math.min(Math.PI,i*.025);
       hinge.rotation.z=angle;
-      left.update(false,-Infinity);right.update(true,4.8);
+      hinge.position.y=5+.2*5*(1-Math.cos(angle))/2;
+      left.update(false,-Infinity);right.update(true,4.8,left);
       fold.update(angle,5);
       const attachments=fold.bindPages(right,left,80);
       assert.equal(fold.solver.pins.size,0);
