@@ -127,18 +127,46 @@ let editHistory=[];
 let editHistoryIndex=-1;
 let restoringEditHistory=false;
 let lastEditAction;
+const editHistoryLimit=50;
 
 function editSnapshot(){
   return {pages:$('project-pages').innerHTML,dimensions:{...dimensions},projectName:document.querySelector('[data-scene-node="project"]').textContent};
 }
-function recordEditHistory(){
+function renderEditHistory(){
+  const list=$('history-list');
+  list.replaceChildren();
+  const firstIndex=Math.max(0,editHistory.length-editHistoryLimit-1);
+  editHistory.slice(firstIndex).forEach((entry,offset)=>{
+    const index=firstIndex+offset;
+    const item=document.createElement('li');
+    const button=document.createElement('button');
+    button.type='button';
+    button.dataset.historyIndex=String(index);
+    button.textContent=entry.label;
+    button.setAttribute('aria-current',String(index===editHistoryIndex));
+    button.disabled=index===editHistoryIndex;
+    const state=document.createElement('span');
+    state.className='history-state';
+    state.textContent=index===editHistoryIndex?'当前':index<editHistoryIndex?'已完成':'可重做';
+    item.append(button,state);
+    list.append(item);
+  });
+  $('history-summary').textContent=`保留最近 ${Math.max(0,editHistory.length-1)} / ${editHistoryLimit} 步。选择一个状态可跳转到该步骤。`;
+}
+function recordEditHistory(label='编辑操作'){
   if(restoringEditHistory)return;
   const snapshot=editSnapshot();
-  const previous=editHistory[editHistoryIndex];
-  if(previous&&previous.pages===snapshot.pages&&JSON.stringify(previous.dimensions)===JSON.stringify(snapshot.dimensions))return;
+  const previous=editHistory[editHistoryIndex]?.snapshot;
+  if(previous&&previous.pages===snapshot.pages&&JSON.stringify(previous.dimensions)===JSON.stringify(snapshot.dimensions)&&previous.projectName===snapshot.projectName)return;
   editHistory=editHistory.slice(0,editHistoryIndex+1);
-  editHistory.push(snapshot);
+  editHistory.push({snapshot,label:editHistory.length?'步骤 '+(editHistoryIndex+1)+' · '+label:'初始状态'});
   editHistoryIndex=editHistory.length-1;
+  if(editHistory.length>editHistoryLimit+1){
+    const removed=editHistory.length-editHistoryLimit-1;
+    editHistory.splice(0,removed);
+    editHistoryIndex-=removed;
+  }
+  if($('history-dialog').open)renderEditHistory();
 }
 function restoreEditSnapshot(snapshot){
   if(!snapshot)return;
@@ -155,11 +183,18 @@ function restoreEditSnapshot(snapshot){
 }
 function undoEdit(){
   if(editHistoryIndex<=0){$('status').textContent='没有可撤销的操作。';return;}
-  editHistoryIndex--;restoreEditSnapshot(editHistory[editHistoryIndex]);$('status').textContent='已撤销上一步操作。';
+  editHistoryIndex--;restoreEditSnapshot(editHistory[editHistoryIndex].snapshot);renderEditHistory();$('status').textContent='已撤销上一步操作。';
 }
 function redoEdit(){
   if(editHistoryIndex>=editHistory.length-1){$('status').textContent='没有可重做的操作。';return;}
-  editHistoryIndex++;restoreEditSnapshot(editHistory[editHistoryIndex]);$('status').textContent='已重做操作。';
+  editHistoryIndex++;restoreEditSnapshot(editHistory[editHistoryIndex].snapshot);renderEditHistory();$('status').textContent='已重做操作。';
+}
+function jumpEditHistory(index){
+  if(!Number.isInteger(index)||index<0||index>=editHistory.length)return;
+  editHistoryIndex=index;
+  restoreEditSnapshot(editHistory[index].snapshot);
+  renderEditHistory();
+  $('status').textContent=index===editHistory.length-1?'已跳转到最新状态。':`已跳转到${editHistory[index].label}。`;
 }
 function searchMenus(){
   const query=window.prompt('搜索菜单项');
@@ -173,7 +208,8 @@ function renameActive(){
   const current=selectedScene.textContent.trim();
   const name=window.prompt('重命名活动项',current);
   if(!name?.trim())return;
-  recordEditHistory();selectedScene.textContent=name.trim();$('selected-name').textContent=name.trim();
+  selectedScene.textContent=name.trim();$('selected-name').textContent=name.trim();
+  recordEditHistory('重命名活动项');
   if(selectedScene.dataset.sceneNode==='paper')document.querySelector('#paper-visible')?.setAttribute('aria-label',`显示${name.trim()}`);
   $('status').textContent='已重命名活动项。';
 }
@@ -187,7 +223,7 @@ function runEditCommand(command){
   switch(command){
     case 'undo':undoEdit();break;
     case 'redo':redoEdit();break;
-    case 'history':$('status').textContent=`编辑历史 ${Math.max(0,editHistoryIndex)} / ${Math.max(0,editHistory.length-1)}`;break;
+    case 'history':renderEditHistory();$('history-dialog').showModal();break;
     case 'adjust-last':$('status').textContent='调整上一步操作敬请期待。';break;
     case 'repeat-last':if(lastEditAction)runEditCommand(lastEditAction);else $('status').textContent='没有可重复的操作。';break;
     case 'repeat-history':$('status').textContent='重复历史敬请期待。';break;
@@ -1015,6 +1051,12 @@ editMenu.addEventListener('click',event=>{
   runEditCommand(button.dataset.editCommand);
   editMenu.open=false;
 });
+$('history-close').onclick=()=>$('history-dialog').close();
+$('history-list').addEventListener('click',event=>{
+  const button=event.target.closest('[data-history-index]');
+  if(!button)return;
+  jumpEditHistory(Number(button.dataset.historyIndex));
+});
 const windowMenu=document.querySelector('#window-menu');
 windowMenu.addEventListener('click',event=>{
   const button=event.target.closest('[data-window-command]');
@@ -1162,4 +1204,4 @@ window.addEventListener('keydown', event => {
 });
 start(true);
 syncEditing();
-recordEditHistory();
+recordEditHistory('初始状态');

@@ -34,7 +34,7 @@
   <details id="edit-menu"><summary>编辑</summary><div class="edit-menu-panel">
    <button data-edit-command="undo">撤销 <kbd>Ctrl Z</kbd></button>
    <button data-edit-command="redo">重做 <kbd>Shift Ctrl Z</kbd></button>
-   <button data-edit-command="history">重做历史 <span class="menu-arrow">›</span></button>
+   <button data-edit-command="history">历史步骤…</button>
    <span class="menu-separator"></span>
    <button data-edit-command="adjust-last">调整上一步操作… <kbd>F9</kbd></button>
    <button data-edit-command="repeat-last">重复上一步 <kbd>Shift R</kbd></button>
@@ -241,6 +241,11 @@
 
  </aside>
 </main>
+<dialog id="history-dialog" aria-labelledby="history-title">
+ <header><h2 id="history-title">历史步骤</h2><button id="history-close" type="button" aria-label="关闭历史步骤">关闭</button></header>
+ <p id="history-summary">最多保留 50 步。选择一个状态可跳转到该步骤。</p>
+ <ol id="history-list" aria-label="最近 50 步编辑历史"></ol>
+</dialog>
 <section id="workspace-preview" class="workspace-preview" hidden aria-labelledby="workspace-title">
  <div class="workspace-preview-content">
   <h1 id="workspace-title"></h1><p id="workspace-description"></p>
