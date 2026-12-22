@@ -210,6 +210,7 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
   const physicsWorker=new BookWorker();
   let physicsRevision=0,physicsQueued=false,rebuildPhysics=false,pendingPhysicsState;
   let lastMapTime=0,receivedFrames=0;
+  let pagesSignature='';
 
   function physicsPose(){
     return {targets:pageMeshes.map(page=>page.userData.targetAngle),
@@ -441,6 +442,9 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
       renderMap();
     },
     updatePages(pages){
+      const signature=JSON.stringify(pages.map(page=>({name:page.name,opacity:page.opacity,objects:page.objects.map(data=>({id:data.id,name:data.name,type:data.type,width:data.width,height:data.height,thickness:data.thickness,visible:data.visible,properties:data.properties}))})));
+      if(signature===pagesSignature)return;
+      pagesSignature=signature;
       pages.forEach((page,index)=>{
         const material=pageMaterials[index];
         if(!material)return;

@@ -23,11 +23,20 @@ function download(text,name,type='text/plain'){
 export function installDebugLog(){
   let entries=readEntries();
   let enabled=localStorage.getItem('paper-fold.debug-enabled')==='true';
+  let flushTimer;
+  let dirty=false;
   const original={log:console.log,warn:console.warn,error:console.error};
   function record(level,...values){
+    if(!enabled&&level!=='error'&&level!=='uncaught-error'&&level!=='unhandled-rejection')return;
     entries.push({time:new Date().toISOString(),level,message:values.map(stringify).join(' ')});
     if(entries.length>maxEntries)entries=entries.slice(-maxEntries);
-    localStorage.setItem(storageKey,JSON.stringify(entries));
+    dirty=true;
+    if(!flushTimer)flushTimer=setTimeout(()=>{
+      flushTimer=undefined;
+      if(!dirty)return;
+      dirty=false;
+      try{localStorage.setItem(storageKey,JSON.stringify(entries));}catch{}
+    },250);
   }
   function write(level,...values){record(level,...values);original[level](...values);}
   console.log=(...values)=>write('log',...values);

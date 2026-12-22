@@ -48,7 +48,8 @@ export class PaperSolver {
   readonly floor: number;
   private readonly configuration: string;
   readonly collisionRadius: number;
-  private readonly linkedPairs = new Set<string>();
+  private readonly linkedPairs = new Set<number>();
+  private readonly beforeCache: Vec3[] = [];
   private readonly creaseContact?: { axis: 0|2; coordinate: number; moving: 1|-1; height: number; halfWidth: number; halfDepth: number };
 
   constructor(config: PaperConfig) {
@@ -81,7 +82,7 @@ export class PaperSolver {
         }else{
           edges.set(key,{a:u,b:v,opposite:w});
           this.links.push({a:u,b:v,length:Math.hypot(...add(this.rest[u],this.rest[v],-1)),lambda:0});
-          this.linkedPairs.add(key);
+        this.linkedPairs.add(u < v ? u * 1000000 + v : v * 1000000 + u);
         }
       }
     };
@@ -207,18 +208,35 @@ export class PaperSolver {
   }
 
   static collide(collisions: PaperCollision[]) {
-    for(const {a,b,thickness} of collisions)for(let i=0;i<a.positions.length;i++)for(let j=0;j<b.positions.length;j++){
-      const pa=a.positions[i],pb=b.positions[j];
-      const dx=pa[0]-pb[0],dy=pa[1]-pb[1],dz=pa[2]-pb[2];
-      const squared=dx*dx+dy*dy+dz*dz;
-      if(squared>=thickness*thickness)continue;
-      const distance=Math.sqrt(squared);
-      const wa=a.inverseMass(i),wb=b.inverseMass(j);
-      if(wa+wb===0)continue;
-      const correction=(thickness-distance)/(wa+wb);
-      const nx=distance?dx/distance:0,ny=distance?dy/distance:1,nz=distance?dz/distance:0;
-      pa[0]+=nx*correction*wa;pa[1]+=ny*correction*wa;pa[2]+=nz*correction*wa;
-      pb[0]-=nx*correction*wb;pb[1]-=ny*correction*wb;pb[2]-=nz*correction*wb;
+    for(const {a,b,thickness} of collisions){
+      const cellSize=Math.max(thickness,1e-6);
+      const cells=new Map<string,{solver:PaperSolver;index:number;id:number}[]>();
+      const addParticles=(solver:PaperSolver,offset:number)=>solver.positions.forEach((point,index)=>{
+        const key=`${Math.floor(point[0]/cellSize)},${Math.floor(point[1]/cellSize)},${Math.floor(point[2]/cellSize)}`;
+        const bucket=cells.get(key)??[];
+        bucket.push({solver,index,id:offset+index});cells.set(key,bucket);
+      });
+      addParticles(a,0);addParticles(b,a.positions.length);
+      for(const entries of cells.values())for(const entry of entries){
+        const point=entry.solver.positions[entry.index];
+        const cx=Math.floor(point[0]/cellSize),cy=Math.floor(point[1]/cellSize),cz=Math.floor(point[2]/cellSize);
+        for(let x=cx-1;x<=cx+1;x++)for(let y=cy-1;y<=cy+1;y++)for(let z=cz-1;z<=cz+1;z++){
+          const neighbors=cells.get(`${x},${y},${z}`)??[];
+          for(const other of neighbors){
+            if(entry.id>=other.id||entry.solver===other.solver)continue;
+            const pa=entry.solver.positions[entry.index],pb=other.solver.positions[other.index];
+            const dx=pa[0]-pb[0],dy=pa[1]-pb[1],dz=pa[2]-pb[2];
+            const squared=dx*dx+dy*dy+dz*dz;
+            if(squared>=thickness*thickness)continue;
+            const distance=Math.sqrt(squared),wa=entry.solver.inverseMass(entry.index),wb=other.solver.inverseMass(other.index);
+            if(wa+wb===0)continue;
+            const correction=(thickness-distance)/(wa+wb);
+            const nx=distance?dx/distance:0,ny=distance?dy/distance:1,nz=distance?dz/distance:0;
+            pa[0]+=nx*correction*wa;pa[1]+=ny*correction*wa;pa[2]+=nz*correction*wa;
+            pb[0]-=nx*correction*wb;pb[1]-=ny*correction*wb;pb[2]-=nz*correction*wb;
+          }
+        }
+      }
     }
   }
 
@@ -248,7 +266,9 @@ export class PaperSolver {
       for(const [i,target] of this.pins){this.positions[i]=[...target];this.velocities[i]=[0,0,0];}
       return;
     }
-    const before=this.positions.map(p=>[...p] as Vec3);
+    while(this.beforeCache.length<this.positions.length)this.beforeCache.push([0,0,0]);
+    const before=this.beforeCache.slice(0,this.positions.length);
+    this.positions.forEach((point,index)=>{before[index][0]=point[0];before[index][1]=point[1];before[index][2]=point[2];});
     const weight=(i:number)=>(this.fixed.has(i)||this.pins.has(i))?0:this.weights[i];
     for(const [i,target] of this.pins)this.positions[i]=[...target];
     const grip=this.grip;
@@ -305,7 +325,7 @@ export class PaperSolver {
 
   private selfCollide() {
     for(let i=0;i<this.positions.length;i++)for(let j=i+1;j<this.positions.length;j++){
-      if(this.linkedPairs.has(`${i}:${j}`))continue;
+      if(this.linkedPairs.has(i * 1000000 + j))continue;
       const pa=this.positions[i],pb=this.positions[j];
       const dx=pa[0]-pb[0],dy=pa[1]-pb[1],dz=pa[2]-pb[2];
       const distance=Math.hypot(dx,dy,dz);

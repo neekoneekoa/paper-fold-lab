@@ -35,11 +35,11 @@ function shortcutFromEvent(event){
   return parts.join('+');
 }
 
-function projectSnapshot({projectPages,projectRoot,dimensions,getState}){
+function projectSnapshot({projectPages,projectRoot,dimensions,getState,getPageModel}){
   return {
     format:'paper-fold-project',version:1,
     projectName:projectRoot.textContent.trim(),
-    pages:projectPages.innerHTML,
+    pages:getPageModel?.()??projectPages.innerHTML,
     dimensions:{...dimensions()},
     simulationState:getState?.()??null,
     savedAt:new Date().toISOString(),
@@ -57,7 +57,7 @@ function downloadSnapshot(snapshot,name){
 
 export function bindFileMenu({
   root,projectPages,projectRoot,getDimensions,getState,restoreState,onProjectLoad,
-  resetProject,onStatus,closeApp=()=>window.close(),
+  resetProject,onStatus,closeApp=()=>window.close(),getPageModel,restorePageModel,
 }){
   const input=document.querySelector('#project-file-input');
   const shortcutDialog=document.querySelector('#shortcut-dialog');
@@ -79,7 +79,7 @@ export function bindFileMenu({
   }
 
   function snapshot(){
-    return projectSnapshot({projectPages,projectRoot,dimensions:getDimensions,getState});
+    return projectSnapshot({projectPages,projectRoot,dimensions:getDimensions,getState,getPageModel});
   }
 
   function saveLocal(){
@@ -90,11 +90,12 @@ export function bindFileMenu({
   }
 
   function openSnapshot(data){
-    if(!data||data.format!=='paper-fold-project'||typeof data.pages!=='string'){
+    if(!data||data.format!=='paper-fold-project'||(!Array.isArray(data.pages)&&typeof data.pages!=='string')){
       onStatus('无法打开该文件。');
       return;
     }
-    projectPages.innerHTML=data.pages;
+    if(Array.isArray(data.pages))restorePageModel?.(data.pages);
+    else projectPages.innerHTML=data.pages;
     if(data.simulationState)restoreState?.(data.simulationState);
     onProjectLoad(data);
     onStatus(`已打开项目「${data.projectName??'未命名项目'}」。`);
@@ -177,15 +178,6 @@ export function bindFileMenu({
     event.preventDefault();
     openShortcutMenu(button.dataset.fileCommand,event.clientX,event.clientY);
     closeMenus();
-  });
-  root.querySelectorAll('[data-file-command]').forEach(button=>{
-    button.onclick=()=>{command(button.dataset.fileCommand);closeMenus();};
-    button.oncontextmenu=event=>{
-      if(button.disabled||!defaults[button.dataset.fileCommand])return;
-      event.preventDefault();
-      openShortcutMenu(button.dataset.fileCommand,event.clientX,event.clientY);
-      closeMenus();
-    };
   });
   shortcutMenu.querySelector('[data-shortcut-action="edit"]').onclick=()=>{
     shortcutMenu.hidePopover();editShortcut(contextCommand);

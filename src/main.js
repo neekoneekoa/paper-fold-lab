@@ -1,7 +1,5 @@
 import './style.css';
 import { DEFAULT_PAPER_THICKNESS, paperOpacity } from './paper-shell.js';
-import { openPaperSimulation } from './view.ts';
-import { openVMechanismSimulation } from './v-simulation.js';
 import { bindSceneMenu } from './scene-menu.js';
 import { mechanismProperties,mechanismBounds,vFoldForms } from './mechanism-properties.js';
 import { bindFileMenu } from './file-menu.js';
@@ -107,6 +105,9 @@ let savedBookState;
 let demoTimer;
 let demoPlaying=false;
 let demoRunId=0;
+let simulationStartId=0;
+let openPaperSimulation;
+let openVMechanismSimulation;
 function isBookWorkspace(name=workspace){
   return name==='sim'||name==='layout'||name==='show';
 }
@@ -624,7 +625,8 @@ function startDemo(replay=false){
   };
   playPage();
 }
-function start(mode) {
+async function start(mode) {
+  const startId=++simulationStartId;
   folding = mode;
   debugLog.record('workspace',mode?'folding':'book',workspace);
   const state=simulation?.getState?.();
@@ -643,6 +645,8 @@ function start(mode) {
     $('simulation-progress').value=String(progress);
     $('simulation-progress-value').textContent=progress+'%';
     try{
+      ({openVMechanismSimulation}=await import('./v-simulation.js'));
+      if(startId!==simulationStartId)return;
       simulation=openVMechanismSimulation($('viewport'),$('minimap'),$('axis'),{
         ...dimensions,pages:bookPages(),onPageChange:updateBookPage,
         onMetric:(ms,sleeping)=>{if(isBookWorkspace())$('metrics').textContent=sleeping?'XPBD · 静止':`XPBD 求解 ${ms.toFixed(1)} ms`;},
@@ -673,6 +677,8 @@ function start(mode) {
   $('status').textContent = '正在准备纸面…';
   $('metrics').textContent = '—';
   try {
+    ({openPaperSimulation}=await import('./view.ts'));
+    if(startId!==simulationStartId)return;
     simulation = openPaperSimulation($('viewport'), $('minimap'), $('axis'), {
       ...dimensions, crease: mode ? { axis: 'x', at: dimensions.width/2, moving: 1 } : undefined,
     }, () => document.querySelector('[name="release"]:checked').value === 'hold',
@@ -1039,6 +1045,71 @@ helpMenu.addEventListener('click',event=>{
 });
 if(debugLog.enabled())$('debug-check').textContent='☑';
 
+function pageModel(){
+  return [...document.querySelectorAll('#project-pages > details')].map((page,index)=>({
+    number:index+1,
+    name:page.querySelector(':scope > summary')?.textContent.trim()??String(index+1),
+    opacity:page.dataset.opacity??'1',
+    groups:[...page.querySelectorAll(':scope > details')].map(group=>({
+      name:group.querySelector(':scope > summary')?.textContent.trim()??'',
+      objects:[...group.querySelectorAll(':scope > .layer')].map(layer=>{
+        const button=layer.querySelector(':scope > button');
+        const visible=layer.querySelector(':scope > label input[type=checkbox]');
+        return {
+          sceneNode:button?.dataset.sceneNode??'paper',
+          name:button?.textContent.trim()??'',
+          physicsId:button?.dataset.physicsId,
+          mechanism:button?.dataset.mechanism,
+          mechanismProperties:button?.dataset.mechanismProperties,
+          visible:visible?.checked??true,
+        };
+      }),
+    })),
+  }));
+}
+function restorePageModel(model){
+  $('project-pages').replaceChildren();
+  model.forEach((pageData,pageIndex)=>{
+    const page=document.createElement('details');
+    page.dataset.pageNumber=String(pageIndex+1);
+    page.dataset.opacity=String(pageData.opacity??1);
+    page.open=pageIndex===0;
+    const title=document.createElement('summary');
+    title.textContent=pageData.name??String(pageIndex+1);
+    title.dataset.sceneNode='page';
+    title.setAttribute('aria-haspopup','menu');
+    page.append(title);
+    (pageData.groups??[]).forEach(groupData=>{
+      const group=document.createElement('details');
+      group.open=Boolean(groupData.objects?.length);
+      const label=document.createElement('summary');
+      label.textContent=groupData.name??'';
+      label.dataset.sceneNode='group';
+      label.setAttribute('aria-haspopup','menu');
+      group.append(label);
+      const objects=groupData.objects??[];
+      if(!objects.length){
+        const empty=document.createElement('p');empty.className='empty-group';empty.textContent='暂无对象';group.append(empty);
+      }else objects.forEach(data=>{
+        const row=document.createElement('div');row.className='layer';
+        const button=document.createElement('button');
+        button.dataset.sceneNode=data.sceneNode??'paper';
+        if((data.sceneNode??'paper')==='paper')button.dataset.layer='paper';
+        if(data.physicsId)button.dataset.physicsId=data.physicsId;
+        if(data.mechanism)button.dataset.mechanism=data.mechanism;
+        if(data.mechanismProperties)button.dataset.mechanismProperties=data.mechanismProperties;
+        button.textContent=data.name??'';button.setAttribute('aria-haspopup','menu');
+        const label=document.createElement('label');
+        const visible=document.createElement('input');visible.type='checkbox';visible.checked=data.visible!==false;
+        if((data.sceneNode??'paper')==='paper')visible.id='paper-visible';
+        visible.setAttribute('aria-label',`显示${button.textContent}`);label.append(visible);
+        row.append(button,label);group.append(row);
+      });
+      page.append(group);
+    });
+    $('project-pages').append(page);
+  });
+}
 bindFileMenu({
   root:document.querySelector('#file-menu'),
   projectPages:$('project-pages'),
@@ -1047,6 +1118,8 @@ bindFileMenu({
   getState:()=>simulation?.getState?.(),
   restoreState:state=>{savedBookState=state;},
   resetProject:()=>window.location.reload(),
+  getPageModel:pageModel,
+  restorePageModel,
   onStatus:message=>$('status').textContent=message,
   onProjectLoad:data=>{
     if(!data||!data.dimensions)return;
