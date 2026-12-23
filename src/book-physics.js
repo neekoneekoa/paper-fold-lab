@@ -3,6 +3,7 @@ import { PaperSolver } from './solver.ts';
 import { createPhysicalPage } from './physical-page.js';
 import { createVFold } from './v-fold.js';
 import { vFoldForms } from './mechanism-properties.js';
+import { normalizeSimulationSettings } from './simulation-settings.ts';
 
 // The worker owns the same physical bodies as the viewport, keyed across edits.
 export class BookPhysics {
@@ -15,8 +16,9 @@ export class BookPhysics {
   sleeping=false;
   quietSteps=0;
   material=new THREE.MeshBasicMaterial();
+  settings=normalizeSimulationSettings();
 
-  configure({bodies,mechanisms,width,thickness,pose,state}){
+  configure({bodies,mechanisms,width,thickness,pose,state,settings=this.settings}){
     this.width=width;
     this.thickness=thickness;
     const retain=new Set(bodies.map(body=>body.key));
@@ -30,7 +32,7 @@ export class BookPhysics {
       }
       if(!body){
         const {width,height,thickness}=descriptor.config;
-        const physical=createPhysicalPage(width,height,thickness,this.material);
+        const physical=createPhysicalPage(width,height,thickness,this.material,descriptor.config.paper);
         const parent=new THREE.Group();parent.add(physical.mesh);
         body={physical,parent};this.bodies.set(descriptor.key,body);
       }
@@ -56,6 +58,23 @@ export class BookPhysics {
     }
     if(state?.actualRotations)this.angles=[...state.actualRotations];
     this.setPose(pose);
+    this.setSimulationSettings(settings);
+    if(!this.settings.enabled){
+      if(!state?.actualRotations&&this.steps===0)this.angles=[...this.targets];
+      for(const {physical,parent,descriptor} of this.bodies.values()){
+        const page=descriptor.page;
+        parent.position.y=page===null?pose.leftHeight:pose.heights[page];
+        parent.rotation.z=page===null?0:this.angles[page];
+        physical.update(false,-Infinity);
+      }
+    }
+    this.sleeping=false;this.quietSteps=0;
+  }
+
+  setSimulationSettings(settings){
+    this.settings=normalizeSimulationSettings(settings);
+    for(const {physical} of this.bodies.values())physical.solver.setSimulationSettings(this.settings);
+    for(const {fold} of this.mechanisms.values())fold.solver.setSimulationSettings(this.settings);
     this.sleeping=false;this.quietSteps=0;
   }
 
@@ -68,7 +87,7 @@ export class BookPhysics {
   }
 
   step(){
-    if(this.sleeping||!this.pose)return false;
+    if(!this.settings.enabled||this.sleeping||!this.pose)return false;
     let moving=false;
     this.targets.forEach((target,i)=>{
       const delta=target-this.angles[i];
@@ -77,8 +96,11 @@ export class BookPhysics {
     });
     const solvers=[],attachments=[],movingPages=[];
     const leftPage=[...this.bodies.values()].find(body=>body.descriptor.page===null)?.physical;
-    const pagesWithMechanisms=new Set([...this.mechanisms.values()]
-      .filter(({descriptor})=>descriptor.visible).map(({descriptor})=>descriptor.page));
+    const foldClearance=new Map();
+    for(const {descriptor} of this.mechanisms.values())if(descriptor.visible){
+      const paperThickness=descriptor.properties?.paper?.thickness??this.thickness;
+      foldClearance.set(descriptor.page,Math.max(foldClearance.get(descriptor.page)??0,4*paperThickness));
+    }
     for(const body of this.bodies.values()){
       const {physical,parent,descriptor}=body;
       const {page,visible}=descriptor;
@@ -88,8 +110,8 @@ export class BookPhysics {
       // Raise the turning sheet near closure so the glued layers have room.
       if(!isLeft&&(page===this.pose.currentPage-1||page===this.pose.turningPage)){
         // The shut spread needs room for two folded panels and two glue tabs.
-        const layerCount=pagesWithMechanisms.has(page)?5:1;
-        parent.position.y+=this.thickness*layerCount*(1-Math.cos(this.angles[page]))/2;
+        const clearance=descriptor.config.thickness+(foldClearance.get(page)??0);
+        parent.position.y+=clearance*(1-Math.cos(this.angles[page]))/2;
       }
       const active=visible&&!isLeft&&(page===this.pose.currentPage-1||page===this.pose.turningPage);
       physical.update(active,isLeft?-Infinity:Math.min(parent.position.y,this.pose.leftHeight)-this.thickness,

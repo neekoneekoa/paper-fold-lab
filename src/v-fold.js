@@ -10,13 +10,19 @@ export function createVFold(width,height,thickness,index,options={},shape='trian
   const facing=hasExplicitGlueFaces?1:(properties.facing==='down'?-1:1);
   const glueFaceOptions=new Map([['left',properties.glueFaces[0]],['right',properties.glueFaces[1]]]);
   const glueGap=.01;
-  const reach=Math.min(width,height)*.3;
-  const depth=reach*.8;
-  const rise=reach*.9;
+  thickness=properties.paper?.thickness??thickness;
+  const modifier=properties.modifiers;
+  const reach=modifier&&!modifier.legacyLayout&&shape==='quadrilateral'?modifier.width/2:Math.min(width,height)*.3;
+  const depth=modifier&&!modifier.legacyLayout&&shape==='quadrilateral'?modifier.depth:reach*.8;
+  const hasCrease=modifier?.hasCrease!==false&&modifier?.creaseEnabled!==false;
+  const hasGlue=hasCrease&&modifier?.hasGlue!==false&&modifier?.glueEnabled!==false;
+  const rise=hasCrease?reach*.9:0;
+  const modifiedQuad=modifier&&shape==='quadrilateral'&&(!modifier.legacyLayout||!hasCrease);
   const tabWidth=Math.min(5,reach*.2);
   const length=Math.hypot(depth,reach);
   const offset=[-depth/length*tabWidth,0,-reach/length*tabWidth];
-  const origin=[0,0,0],left=[-reach,0,depth],right=[reach,0,depth],apex=[0,rise,0];
+  const origin=[0,0,0],left=[-reach,0,depth],right=[reach,0,depth];
+  const apex=[0,rise,0];
   const plus=(a,b)=>a.map((v,i)=>v+b[i]);
   const positions=[],panels=[],tabs=[],bendSpans=[],glue=new Map(),glueVertices=new Map(),lookup=new Map();
   const divisions=5;
@@ -62,18 +68,46 @@ export function createVFold(width,height,thickness,index,options={},shape='trian
       if(j<divisions-i-1)indices.push(rows[i+1][j],rows[i+1][j+1],rows[i][j+1]);
     }
   }
-  triangle(origin,left,apex,panels);
-  triangle(origin,apex,right,panels);
-  if(shape==='quadrilateral'){
-    // Complete each panel into a rectangle, welded along the subdivision diagonal.
-    triangle(left,plus(left,apex),apex,panels);
-    triangle(apex,plus(right,apex),right,panels);
+  let creaseLines;
+  if(modifiedQuad){
+    const halfDepth=depth/2;
+    const nearLeft=[-reach,0,-halfDepth],farLeft=[-reach,0,halfDepth];
+    const nearRight=[reach,0,-halfDepth],farRight=[reach,0,halfDepth];
+    const creaseX=value=>Math.max(-reach+1,Math.min(reach-1,value));
+    const near=[creaseX(modifier.creaseNearX),rise,-halfDepth];
+    const far=[creaseX(modifier.creaseFarX),rise,halfDepth];
+    function quad(a,b,c,d,indices,side){
+      triangle(a,b,c,indices,side);
+      triangle(a,c,d,indices,side);
+    }
+    if(hasCrease){
+      quad(nearLeft,farLeft,far,near,panels);
+      quad(near,far,farRight,nearRight,panels);
+    }else quad(nearLeft,farLeft,farRight,nearRight,panels);
+    creaseLines=[[near,far]];
+    if(hasGlue){
+      const leftTab=[-tabWidth,0,0],rightTab=[tabWidth,0,0];
+      quad(plus(nearLeft,leftTab),plus(farLeft,leftTab),farLeft,nearLeft,tabs,'left');
+      quad(nearRight,farRight,plus(farRight,rightTab),plus(nearRight,rightTab),tabs,'right');
+      creaseLines.push([nearLeft,farLeft],[nearRight,farRight]);
+    }
+  }else{
+    triangle(origin,left,apex,panels);
+    triangle(origin,apex,right,panels);
+    if(shape==='quadrilateral'){
+      // Complete each panel into a rectangle, welded along the subdivision diagonal.
+      triangle(left,plus(left,apex),apex,panels);
+      triangle(apex,plus(right,apex),right,panels);
+    }
+    if(hasGlue){
+      triangle(origin,plus(left,offset),left,tabs,'left');
+      triangle(origin,offset,plus(left,offset),tabs,'left');
+      const rightOffset=[-offset[0],0,offset[2]];
+      triangle(origin,right,plus(right,rightOffset),tabs,'right');
+      triangle(origin,plus(right,rightOffset),rightOffset,tabs,'right');
+    }
+    creaseLines=[[origin,apex],[origin,left],[origin,right]];
   }
-  triangle(origin,plus(left,offset),left,tabs,'left');
-  triangle(origin,offset,plus(left,offset),tabs,'left');
-  const rightOffset=[-offset[0],0,offset[2]];
-  triangle(origin,right,plus(right,rightOffset),tabs,'right');
-  triangle(origin,plus(right,rightOffset),rightOffset,tabs,'right');
   if(facing<0)for(const indices of [panels,tabs])for(let i=0;i<indices.length;i+=3){
     [indices[i+1],indices[i+2]]=[indices[i+2],indices[i+1]];
   }
@@ -96,14 +130,12 @@ export function createVFold(width,height,thickness,index,options={},shape='trian
       positions[id]=rotated.map((value,axis)=>value+center[axis]+face.position[['x','y','z'][axis]]);
     });
   }
-  const creaseLines=[[origin,apex],[origin,left],[origin,right]];
-  const creases=[];
-  for(const [a,b] of creaseLines){
-    const ids=[];
-    for(let i=0;i<=divisions;i++)ids.push(vertex(a.map((v,k)=>v+(b[k]-v)*i/divisions)));
-    for(let i=1;i<ids.length;i++)creases.push([ids[i-1],ids[i]]);
-  }
+  const creases=(hasCrease?(hasGlue?creaseLines:creaseLines.slice(0,1)):[]).flatMap(([a,b])=>{
+    const ids=Array.from({length:divisions+1},(_,i)=>vertex(a.map((v,k)=>v+(b[k]-v)*i/divisions)));
+    return ids.slice(1).map((id,index)=>[ids[index],id]);
+  });
   const solver=new PaperSolver({width,height,thickness,floor:-Infinity,
+    hardness:properties.paper?.hardness,friction:properties.paper?.friction,weight:properties.paper?.weight,creasePressure:modifier?.pressure,
     mesh:{positions,triangles:[...panels,...tabs],creases,bendSpans}});
   const mesh=new THREE.Group();
   const shell=createPaperShell(positions.length,[panels,tabs],thickness);
@@ -111,6 +143,7 @@ export function createVFold(width,height,thickness,index,options={},shape='trian
     new THREE.MeshStandardMaterial({color,roughness:.86,flatShading:true}));
   const paper=new THREE.Mesh(shell.geometry,materials);
   paper.frustumCulled=false;
+  paper.userData.paperShell=shell;
   mesh.add(paper);
   let angle=0;
   let base=0;
@@ -176,16 +209,16 @@ export function createVFold(width,height,thickness,index,options={},shape='trian
   updatePins();
   sync();
   return {
-    mesh,solver,properties,
+    mesh,solver,properties,hasGlue,
     bindPages(rightPage,leftPage,bookWidth){
       if(boundRight!==rightPage||boundLeft!==leftPage||boundWidth!==bookWidth){
         solver.pins.clear();
         boundRight=rightPage;boundLeft=leftPage;boundWidth=bookWidth;
         attachments=[...glue].map(([vertex,side])=>{
-          const [x,,z]=solver.rest[vertex];
+          const [x,y,z]=solver.rest[vertex];
           const page=side==='right'?rightPage:leftPage;
           const localX=side==='right'?x-bookWidth/2:x+bookWidth/2;
-          return {source:solver,vertex,...page.binding(localX,z),offset:[0,-base,0]};
+          return {source:solver,vertex,...page.binding(localX,z),offset:[0,-base,0],heightOffset:modifiedQuad?y-properties.position.y:0};
         });
       }
       for(const attachment of attachments){
@@ -207,7 +240,7 @@ export function createVFold(width,height,thickness,index,options={},shape='trian
           const direction=glueFaceOptions.get(side)?.facing==='down'?-1:1;
           const lift=thickness*.5+.06;
           attachment.offset[0]=nx*gap+normal[0]*lift*direction;
-          attachment.offset[1]=ny*gap-base+normal[1]*lift*direction;
+          attachment.offset[1]=ny*gap-base+normal[1]*lift*direction+attachment.heightOffset;
           attachment.offset[2]=nz*gap+normal[2]*lift*direction;
         }
       }

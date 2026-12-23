@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PaperSolver } from '../src/solver.ts';
+import { normalizeSimulationSettings } from '../src/simulation-settings.ts';
+
+test('gravity and collision controls affect the paper independently',()=>{
+  const solver=new PaperSolver({width:20,height:20,thickness:.2});
+  solver.setSimulationSettings(normalizeSimulationSettings({gravityEnabled:false,collisions:false}));
+  solver.step();
+  assert.deepEqual(solver.positions,solver.rest);
+  solver.setSimulationSettings(normalizeSimulationSettings({gravity:4,collisions:false}));
+  solver.step();
+  assert.ok(solver.metrics().minHeight<solver.floor);
+  solver.setSimulationSettings(normalizeSimulationSettings());
+  solver.step();
+  assert.equal(solver.metrics().minHeight,solver.floor);
+});
 
 test('fixed-step paper grip respects the table, and release can hold or relax a pose',()=>{
   const solver=new PaperSolver({width:42,height:42,thickness:.2,crease:{axis:'x',at:21,moving:1}});

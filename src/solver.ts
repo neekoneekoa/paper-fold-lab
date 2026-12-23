@@ -1,7 +1,9 @@
+import type { SimulationSettings } from './simulation-settings.ts';
+
 export type Vec3 = [number, number, number];
 export type Crease = { axis: 'x' | 'z'; at: number; moving: 1 | -1 };
 export type PaperMesh = { positions: Vec3[]; triangles: number[]; creases?: [number, number][]; bendSpans?: [number, number, number][] };
-export type PaperConfig = { width: number; height: number; thickness: number; crease?: Crease; mesh?: PaperMesh; floor?: number };
+export type PaperConfig = { width: number; height: number; thickness: number; crease?: Crease; mesh?: PaperMesh; floor?: number; hardness?:number; friction?:number; weight?:number; creasePressure?:number };
 export type PaperState = { positions: Vec3[]; velocities: Vec3[]; held: boolean; configuration?: string };
 
 export type PaperAttachment = {
@@ -42,17 +44,21 @@ export class PaperSolver {
   private readonly fixed = new Set<number>();
   readonly pins = new Map<number, Vec3>();
   gravity: Vec3 = [0, -9810, 0];
+  collisionsEnabled = true;
   projectContact?: (point: Vec3, vertex: number, finalPass?: boolean) => void;
   private grip: { vertex: number; target: Vec3 } | null = null;
   private held = false;
   readonly floor: number;
+  private readonly friction: number;
   private readonly configuration: string;
   readonly collisionRadius: number;
   private readonly linkedPairs = new Set<number>();
   private readonly beforeCache: Vec3[] = [];
+  private readonly contactNormals: (Vec3 | undefined)[] = [];
   private readonly creaseContact?: { axis: 0|2; coordinate: number; moving: 1|-1; height: number; halfWidth: number; halfDepth: number };
 
   constructor(config: PaperConfig) {
+    this.friction=config.friction??.35;
     this.floor=config.floor??config.thickness/2;
     this.configuration=JSON.stringify(config);
     this.collisionRadius=Math.max(.01,config.thickness/2);
@@ -69,7 +75,7 @@ export class PaperSolver {
     const triangle=(a:number,b:number,c:number)=>{
       this.triangles.push(a,b,c);
       const n=cross(add(this.rest[b],this.rest[a],-1),add(this.rest[c],this.rest[a],-1));
-      const mass=Math.hypot(...n)/6;
+      const mass=Math.hypot(...n)/6*((config.weight??80)/80);
       for(const i of [a,b,c])this.weights[i]+=mass;
       for(const [u,v,w] of [[a,b,c],[b,c,a],[c,a,b]]){
         const key=u<v?`${u}:${v}`:`${v}:${u}`, previous=edges.get(key);
@@ -77,7 +83,7 @@ export class PaperSolver {
           const creaseAxis=config.crease?.axis==='x'?0:2;
           const onCrease=creaseEdges.has(key) || config.crease && [u,v].every(i=>Math.abs(this.rest[i][creaseAxis]+(creaseAxis===0?config.width:config.height)/2-config.crease!.at)<1e-6);
           this.hinges.push({a:previous.a,b:previous.b,c:previous.opposite,d:w,
-            compliance:(onCrease?0.000035:0.000000025)*Math.pow(.2/config.thickness,3),lambda:0,
+            compliance:(onCrease?0.000035*(config.creasePressure??1):0.000000025)*Math.pow(.2/config.thickness,3)/(config.hardness??1),lambda:0,
             restAngle:config.mesh?this.dihedral(previous.a,previous.b,previous.opposite,w):0});
         }else{
           edges.set(key,{a:u,b:v,opposite:w});
@@ -171,6 +177,11 @@ export class PaperSolver {
     if(keep)for(const v of this.velocities)v.fill(0);
   }
 
+  setSimulationSettings(settings: SimulationSettings) {
+    this.gravity[1] = settings.gravityEnabled ? -settings.gravity * 1000 : 0;
+    this.collisionsEnabled = settings.collisions;
+  }
+
   private contactHeight(point: Vec3) {
     const crease=this.creaseContact;
     // The pinned half is a finite, horizontal lower layer in this demo.
@@ -180,7 +191,7 @@ export class PaperSolver {
   }
 
   get blocked() {
-    if(!this.grip)return null;
+    if(!this.grip||!this.collisionsEnabled)return null;
     const target=this.grip.target;
     const height=this.contactHeight(target);
     return target[1]<height-1e-5 ? height>this.floor?'paper':'table' : null;
@@ -190,18 +201,21 @@ export class PaperSolver {
 
   /** Interleave all bodies and glue constraints before updating velocities. */
   static stepAll(solvers: PaperSolver[], attachments: PaperAttachment[] = [], collisions: PaperCollision[] = []) {
-    const contexts=solvers.map(solver=>solver.beginStep());
+    const contexts=solvers.map(solver=>{
+      solver.contactNormals.length=0;
+      return solver.beginStep();
+    });
     const active=solvers.flatMap((solver,i)=>contexts[i]?[{solver,context:contexts[i]!}]:[]);
     for(let pass=0;pass<iterations;pass++){
       for(const {solver,context} of active)solver.solvePass(context);
       for(const attachment of attachments)PaperSolver.solveAttachment(attachment);
     }
-    for(const {solver} of active)solver.selfCollide();
-    PaperSolver.collide(collisions);
+    for(const {solver} of active)if(solver.collisionsEnabled)solver.selfCollide();
+    PaperSolver.collide(collisions.filter(({a,b})=>a.collisionsEnabled&&b.collisionsEnabled));
     for(const {solver,context} of active){
       // Attachments and other contacts can move a particle after the last solver pass.
-      if(solver.projectContact)solver.positions.forEach((point,index)=>{
-        if(context.weight(index))solver.projectContact?.(point,index,true);
+      if(solver.collisionsEnabled&&solver.projectContact)solver.positions.forEach((point,index)=>{
+        if(context.weight(index))solver.projectSurface(point,index,true);
       });
       solver.endStep(context);
     }
@@ -315,12 +329,21 @@ export class PaperSolver {
         if(wc)pc[axis]-=correction*wc*t;
       }
     }
+    if(!this.collisionsEnabled)return;
     for(let i=0;i<this.positions.length;i++){
       if(!weight(i))continue;
       const p=this.positions[i];
-      p[1]=Math.max(this.contactHeight(p),p[1]);
-      this.projectContact?.(p,i);
+      this.projectSurface(p,i);
     }
+  }
+
+  private projectSurface(point: Vec3,index: number,finalPass=false) {
+    const [x,y,z]=point;
+    point[1]=Math.max(this.contactHeight(point),y);
+    this.projectContact?.(point,index,finalPass);
+    const delta: Vec3=[point[0]-x,point[1]-y,point[2]-z];
+    const length=Math.hypot(...delta);
+    if(length>1e-8)this.contactNormals[index]=[delta[0]/length,delta[1]/length,delta[2]/length];
   }
 
   private selfCollide() {
@@ -341,7 +364,14 @@ export class PaperSolver {
   private endStep({before}: StepContext) {
     for(let i=0;i<this.positions.length;i++){
       const p=this.positions[i],velocity=add(p,before[i],-1).map(v=>v*.97/dt) as Vec3;
-      if(p[1]<=this.contactHeight(p)+1e-7){velocity[0]*=.65;velocity[2]*=.65;velocity[1]=Math.max(0,velocity[1]);}
+      const normal=this.contactNormals[i];
+      if(normal){
+        const speed=dot(velocity,normal);
+        for(let axis=0;axis<3;axis++){
+          const tangent=velocity[axis]-normal[axis]*speed;
+          velocity[axis]=tangent*(1-this.friction)+normal[axis]*Math.max(0,speed);
+        }
+      }
       this.velocities[i]=velocity;
     }
   }

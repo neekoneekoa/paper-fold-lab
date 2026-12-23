@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { BookPhysics } from '../src/book-physics.js';
 import { createVFold } from '../src/v-fold.js';
 import { createPhysicalPage } from '../src/physical-page.js';
-import { mechanismProperties,mechanismBounds } from '../src/mechanism-properties.js';
+import { mechanismProperties,mechanismBounds,rotateAroundWorldAxis } from '../src/mechanism-properties.js';
+import { worldAxes,worldAxisView } from '../src/world-axes.ts';
 
 function scene(properties={}){
   return {width:80,thickness:.2,
@@ -18,7 +19,43 @@ function scene(properties={}){
   };
 }
 
-test('mechanism axes scale the physical rest mesh and Y follows the book spine',()=>{
+test('pausing freezes books and resuming applies settings to pages and mechanisms',()=>{
+  const physics=new BookPhysics();
+  try{
+    const config=scene();
+    physics.configure(config);
+    physics.step();
+    const frame=physics.frame();
+    physics.setSimulationSettings({enabled:false,gravityEnabled:false,collisions:false});
+    physics.setPose({...config.pose,targets:[Math.PI/2]});
+    assert.equal(physics.step(),false);
+    assert.deepEqual(physics.frame(),frame);
+    physics.setSimulationSettings({enabled:true,gravity:4,collisions:false});
+    for(const solver of [physics.bodies.get('right')!.physical.solver,physics.mechanisms.get('v')!.fold.solver]){
+      assert.equal(solver.gravity[1],-4000);
+      assert.equal(solver.collisionsEnabled,false);
+    }
+    assert.equal(physics.step(),true);
+    assert.ok(physics.angles[0]>frame.angles[0]);
+  }finally{physics.close();}
+});
+
+test('view shortcuts and incremental rotations follow the positive world axes',()=>{
+  const degrees={x:22,y:30,z:41};
+  const orientation=({x,y,z})=>new THREE.Euler(x*Math.PI/180,y*Math.PI/180,z*Math.PI/180,'ZYX');
+  const point=new THREE.Vector3(4,2,3);
+  for(const {key,direction} of worldAxes){
+    const axis=new THREE.Vector3(...direction);
+    const expected=point.clone().applyEuler(orientation(degrees)).applyAxisAngle(axis,Math.PI/2);
+    const actual=point.clone().applyEuler(orientation(rotateAroundWorldAxis(degrees,key,90)));
+    assert.ok(actual.distanceTo(expected)<1e-8);
+    const camera=new THREE.Vector3(...worldAxisView(key,220)!);
+    assert.ok(camera.normalize().distanceTo(axis)<1e-4);
+  }
+  assert.deepEqual(worldAxisView('top',220),worldAxisView('y',220));
+});
+
+test('stored mechanism scales and spine offsets preserve project geometry',()=>{
   const original=createVFold(80,80,.2,0);
   const changed=createVFold(80,80,.2,0,{scaleX:1.2,scaleY:.8,scaleZ:1.3,offsetY:8,facing:'down'});
   try{

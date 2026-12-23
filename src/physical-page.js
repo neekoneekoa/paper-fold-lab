@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createPaperShell } from './paper-shell.js';
 import { PaperSolver } from './solver.ts';
 
-export function createPhysicalPage(width,height,thickness,material){
+export function createPhysicalPage(width,height,thickness,material,paper){
   const columns=Math.ceil(width/10),rows=Math.ceil(height/10);
   const positions=[],triangles=[];
   for(let z=0;z<=rows;z++)for(let x=0;x<=columns;x++){
@@ -20,11 +20,13 @@ export function createPhysicalPage(width,height,thickness,material){
       if(z+2*gap<=rows)bendSpans.push([i,i+gap*(columns+1),i+2*gap*(columns+1)]);
     }
   }
-  const solver=new PaperSolver({width,height,thickness,floor:-Infinity,mesh:{positions,triangles,bendSpans}});
+  const solver=new PaperSolver({width,height,thickness,floor:-Infinity,mesh:{positions,triangles,bendSpans},
+    hardness:paper?.hardness,friction:paper?.friction,weight:paper?.weight});
   const uvs=positions.flatMap(([x,,z])=>[x/width+.5,.5-z/height]);
   const shell=createPaperShell(positions.length,[triangles],thickness,uvs);
   const mesh=new THREE.Mesh(shell.geometry,material);
   mesh.frustumCulled=false;
+  mesh.userData.paperShell=shell;
   const vector=new THREE.Vector3(),inverse=new THREE.Matrix4();
   let initialized=false;
   let supportHeight=0;
@@ -91,7 +93,7 @@ export function createPhysicalPage(width,height,thickness,material){
     const {vertices,weights}=binding(x,z);
     return [0,1,2].map(axis=>vertices.reduce((sum,id,i)=>sum+solver.positions[id][axis]*weights[i],0));
   }
-  return {mesh,solver,update,sync,sample,binding,contact,config:{width,height,thickness},
+  return {mesh,solver,update,sync,sample,binding,contact,config:{width,height,thickness,...(paper?{paper}:{})},
     getState(){return solver.getState();},
     restoreState(state){initialized=solver.restoreState(state);sync();return initialized;},
   };

@@ -11,6 +11,7 @@ self.onmessage=({data})=>{
       ready=true;dirty=true;carry=0;last=performance.now();
     }else if(data.type==='pose'&&data.revision===revision){
       physics.setPose(data.pose);
+      if(data.settings)physics.setSimulationSettings(data.settings);
       dirty=true;
     }
   }catch(error){ready=false;self.postMessage({type:'error',message:error.message});}
@@ -19,7 +20,7 @@ setInterval(()=>{
   if(!ready)return;
   try{
     const now=performance.now();
-    carry+=Math.min(.033,(now-last)/1000);last=now;
+    carry=physics.settings.enabled?carry+Math.min(.033,(now-last)/1000):0;last=now;
     const started=performance.now();
     let count=0,solved=0;
     while(carry>=1/120&&count<4){

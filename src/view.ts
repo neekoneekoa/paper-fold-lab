@@ -1,15 +1,18 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { applyPaperAppearance } from './viewport-appearance.js';
 import { createPaperShell } from './paper-shell.js';
 import type { PaperConfig, Vec3 } from './solver.ts';
 import PaperWorker from './worker.ts?worker&inline';
 import type { PaperCommand } from './worker.ts';
+import type { SimulationSettings } from './simulation-settings.ts';
+import { worldAxes, worldAxisView } from './world-axes.ts';
 
 type Frame =
   | {type:'mesh';indices:number[];positions:number[]}
   | {type:'frame';positions:Float32Array;blocked:null | 'table' | 'paper';solveMs:number};
 
-export function openPaperSimulation(host: HTMLElement, minimap: HTMLElement, axis: HTMLElement, config: PaperConfig, keep: () => boolean, report: (text: string) => void, metric: (ms: number) => void) {
+export function openPaperSimulation(host: HTMLElement, minimap: HTMLElement, axis: HTMLElement, config: PaperConfig & {material?:string;texture?:string}, keep: () => boolean, report: (text: string) => void, metric: (ms: number) => void) {
   const renderer=new THREE.WebGLRenderer({antialias:true});
   const worker=new PaperWorker();
   const canvas=renderer.domElement;
@@ -22,7 +25,8 @@ export function openPaperSimulation(host: HTMLElement, minimap: HTMLElement, axi
   const scene=new THREE.Scene();
   scene.background=new THREE.Color('#222a42');
   scene.fog=new THREE.Fog('#222a42',178,540);
-  const camera=new THREE.PerspectiveCamera(42,1,.1,2500);
+  const camera=new THREE.OrthographicCamera(-90,90,90,-90,.1,2500);
+  const viewHalfHeight=Math.max(75,Math.max(config.width,config.height)*.85);
   camera.position.set(125,110,140).multiplyScalar(Math.max(1,Math.max(config.width,config.height)/90));
   const orbit=new OrbitControls(camera,canvas);
   canvas.style.removeProperty('cursor');
@@ -64,12 +68,11 @@ export function openPaperSimulation(host: HTMLElement, minimap: HTMLElement, axi
   mapCamera.position.set(110,150,125);mapCamera.lookAt(0,0,0);
   const axisCanvas=axis.querySelector('canvas')!;
   const axisContext=axisCanvas.getContext('2d')!;
-  const directions=[
-    {key:'x',vector:new THREE.Vector3(1,0,0),color:'#ff8291'},
-    {key:'y',vector:new THREE.Vector3(0,0,-1),color:'#a8dc8b'},
-    {key:'z',vector:new THREE.Vector3(0,1,0),color:'#8cbaff'},
-  ].map(item=>({...item,button:axis.querySelector<HTMLButtonElement>('[data-view='+item.key+']')!}));
+  const directions=worldAxes.map(({key,direction,color})=>({
+    vector:new THREE.Vector3(...direction),color,button:axis.querySelector<HTMLButtonElement>('[data-view='+key+']')!,
+  }));
   let mapVisible=true;
+  let shading='solid', mode='object', paperAppearance=config;
   let previousView='';
   function render(){
     renderer.render(scene,camera);
@@ -99,7 +102,7 @@ export function openPaperSimulation(host: HTMLElement, minimap: HTMLElement, axi
   const resize=new ResizeObserver(()=>{
     const w=host.clientWidth,h=host.clientHeight;
     if(!w||!h)return;
-    renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();render();renderMap();
+    renderer.setSize(w,h,false);camera.left=-viewHalfHeight*w/h;camera.right=-camera.left;camera.top=viewHalfHeight;camera.bottom=-viewHalfHeight;camera.updateProjectionMatrix();render();renderMap();
   });
   resize.observe(host);
   orbit.addEventListener('change',render);
@@ -111,6 +114,7 @@ export function openPaperSimulation(host: HTMLElement, minimap: HTMLElement, axi
   const point=new THREE.Vector3();
   const plane=new THREE.Plane();
   let pointer: number | null=null;
+  let simulationEnabled=true;
   let blocked: null | 'table' | 'paper'=null;
   let angleDriving=false;
   let angleTarget: Vec3 | undefined;
@@ -119,7 +123,7 @@ export function openPaperSimulation(host: HTMLElement, minimap: HTMLElement, axi
     ray.setFromCamera(new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2),camera);
   }
   canvas.addEventListener('pointerdown',event=>{
-    if(event.button!==0||pointer!==null||!surface.visible||!surface.geometry.hasAttribute('position'))return;
+    if(!simulationEnabled||event.button!==0||pointer!==null||!surface.visible||!surface.geometry.hasAttribute('position'))return;
     if(angleDriving){send({type:'release',keep:true});angleDriving=false;angleTarget=undefined;}
     aim(event);
     const hit=ray.intersectObject(surface)[0];
@@ -202,19 +206,45 @@ export function openPaperSimulation(host: HTMLElement, minimap: HTMLElement, axi
   worker.onerror=()=>report('实时求解停止，请退出后重新打开试纸。');
   send({type:'start',config});
   return {
-    setDisplay(display: {paper:boolean;desk:boolean;grid:boolean;wire:boolean;map:boolean}){
-      if(!display.paper&&pointer!==null)finish(true);
-      renderedPaper.visible=surface.visible=creaseLine.visible=display.paper;wire.visible=display.paper&&display.wire;
+    setSimulationSettings(settings:SimulationSettings){
+      simulationEnabled=settings.enabled;
+      if(!simulationEnabled){
+        finish(false);
+        if(angleDriving){send({type:'release',keep:false});angleDriving=false;angleTarget=undefined;}
+        blocked=null;canvas.classList.remove('blocked');
+      }
+      send({type:'settings',settings});
+    },
+    setPaperAppearance(paper: typeof config){
+      paperAppearance=paper;
+      applyPaperAppearance([renderedPaper.material],shading,paperAppearance);
+      render();renderMap();
+    },
+    setDisplay(display: {paper:boolean;desk:boolean;grid:boolean;shading:string;mode:string;map:boolean}){
+      if((!display.paper||display.mode==='collision'||display.mode==='texture')&&pointer!==null)finish(true);
+      shading=display.shading;
+      mode=display.mode;
+      canvas.dataset.shading=shading;
+      canvas.dataset.mode=mode;
+      const collision=mode==='collision';
+      renderedPaper.visible=display.paper&&!collision;
+      surface.visible=display.paper&&mode!=='texture'&&!collision;
+      creaseLine.visible=display.paper&&!collision;
+      wire.visible=display.paper&&(collision||mode==='edit');
+      wire.material.color.set(collision?'#f6a43f':'#766454');
+      wire.material.opacity=collision?1:.38;
+      applyPaperAppearance([renderedPaper.material],shading,paperAppearance);
+      renderer.toneMapping=shading==='rendered'?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;
       table.visible=matBorder.visible=display.desk;desk.visible=display.desk&&display.grid;
       mapVisible=display.map;
       render();renderMap();
     },
     setView(view: string){
-      const offset=view==='top'||view==='z'?[0,210,.01]:view==='x'?[210,0,0]:view==='y'?[0,0,-210]:view==='side'?[0,12,210]:[125,110,140];
+      const offset=worldAxisView(view,210)??(view==='side'?[0,12,210]:[125,110,140]);
       camera.position.set(offset[0],offset[1],offset[2]);orbit.target.set(0,0,0);orbit.update();render();
     },
     aimFold(degrees: number){
-      if(!config.crease||!reference.length||pointer!==null)return;
+      if(!simulationEnabled||!config.crease||!reference.length||pointer!==null)return;
       const angle=degrees*Math.PI/180, half=config.width/2;
       const vertex=reference.findIndex((value,i)=>i%3===0&&Math.abs(value-half)<1e-5)/3;
       if(vertex<0)return;

@@ -41,8 +41,11 @@ export function createPaperShell(vertexCount, parts, thickness, uvs){
   });
   geometry.setIndex(indices);
 
-  return {geometry,update(readVertex){
+  geometry.addEventListener('dispose',()=>surface.dispose());
+  surface.addGroup(0,surface.index.count,0);
+  return {geometry,surface,update(readVertex){
     for(let i=0;i<vertexCount;i++)middle.setXYZ(i,...readVertex(i));
+    middle.needsUpdate=true;
     surface.computeVertexNormals();
     const normals=surface.getAttribute('normal');
     for(let i=0;i<vertexCount;i++){

@@ -1,9 +1,14 @@
 import './style.css';
-import { DEFAULT_PAPER_THICKNESS, paperOpacity } from './paper-shell.js';
+import { propertyStack } from './property-stack.js';
+import { bindViewportMenu } from './viewport-menu.js';
+import { DEFAULT_PAPER_THICKNESS } from './paper-shell.js';
 import { bindSceneMenu } from './scene-menu.js';
-import { mechanismProperties,mechanismBounds,vFoldForms } from './mechanism-properties.js';
+import { mechanismProperties,mechanismBounds,vFoldForms,rotateAroundWorldAxis } from './mechanism-properties.js';
 import { bindFileMenu } from './file-menu.js';
 import { installDebugLog } from './debug-log.js';
+import { normalizeObservationView, observationViews } from './observation-view.js';
+import { normalizeSimulationSettings } from './simulation-settings.ts';
+import { paperProperties, paperMaterials, paperTextures, constrainPosition } from './paper-properties.js';
 
 const $ = id => document.getElementById(id);
 const debugLog=installDebugLog();
@@ -59,17 +64,21 @@ function showProperty(name){
   const glue=isMechanism&&name==='glue';
   $('mechanism-properties').hidden=!mechanism;
   $('glue-properties').hidden=!glue;
+  $('realism-properties').hidden=name!=='realism';
   if(mechanism)syncMechanismProperties();
   if(glue)syncGlueProperties();
-  const showPageAppearance=(isPaper||selectedScene.dataset.sceneNode==='page')&&name==='physics'&&isBookWorkspace();
-  $('page-appearance').hidden=!showPageAppearance;
-  const available=showPageAppearance||(isPaper&&['physics','observe'].includes(name))||(isDesk&&name==='observe');
+  const observing=name==='observe';
+  const available=(isPaper&&name==='physics')||observing;
   $('property-physics-panel').hidden=!available;
-  $('property-placeholder').hidden=available||mechanism||glue;
+  $('property-placeholder').hidden=available||mechanism||glue||name==='realism';
   $('paper-properties').hidden=!(isPaper&&name==='physics');
   $('desk-properties').hidden=!(isDesk&&name==='observe');
-  $('viewport-properties').hidden=name!=='observe';
-  if(!available&&!mechanism&&!glue){
+  $('viewport-properties').hidden=!observing;
+  $('observation-properties').hidden=!(observing&&isBookWorkspace()&&observationPage());
+  if(observing)syncObservationProperties();
+  const editingPaper=renderPaperEditProperties(name);
+  if(editingPaper)$('property-placeholder').hidden=true;
+  if(!available&&!mechanism&&!glue&&name!=='realism'&&!editingPaper){
     const scope=isPaper?'纸对象':selectedScene.textContent.trim();
     $('property-placeholder').innerHTML='';
     const heading=document.createElement('h3');
@@ -102,6 +111,7 @@ let folding = false;
 let workspace = 'sim';
 let currentBookPage=1;
 let savedBookState;
+let simulationSettings=normalizeSimulationSettings();
 let demoTimer;
 let demoPlaying=false;
 let demoRunId=0;
@@ -120,6 +130,25 @@ const workspaceDescriptions = {
 };
 let dimensions = {width:80,height:80,thickness:DEFAULT_PAPER_THICKNESS};
 let activeTool='hand';
+let shading='solid';
+let viewportMode='object';
+const closeViewportMenu=bindViewportMenu($('viewport'),{
+  available:()=>Boolean(simulation)&&!$('fold-workspace').hidden&&!document.querySelector('dialog[open]')&&!transformMode,
+  current:key=>key==='KeyZ'?shading:viewportMode,
+  choose(key,value){
+    if(key==='KeyZ'){
+      shading=value;
+      $('wire').checked=value==='wireframe';
+    }else{
+      viewportMode=value;
+      if(value==='object'||value==='edit'){
+        selectTool(value==='object'?'hand':'edit');
+      }
+      if(value==='texture')showProperty('texture');
+    }
+    syncDisplay();
+  },
+});
 let transformMode=null;
 let transformAxis=null;
 let editLocked=false;
@@ -130,7 +159,7 @@ let lastEditAction;
 const editHistoryLimit=50;
 
 function editSnapshot(){
-  return {pages:$('project-pages').innerHTML,dimensions:{...dimensions},projectName:document.querySelector('[data-scene-node="project"]').textContent};
+  return {pages:$('project-pages').innerHTML,dimensions:{...dimensions},projectName:document.querySelector('[data-scene-node="project"]').textContent,simulationSettings};
 }
 function renderEditHistory(){
   const list=$('history-list');
@@ -157,7 +186,7 @@ function recordEditHistory(label='编辑操作'){
   if(restoringEditHistory)return;
   const snapshot=editSnapshot();
   const previous=editHistory[editHistoryIndex]?.snapshot;
-  if(previous&&previous.pages===snapshot.pages&&JSON.stringify(previous.dimensions)===JSON.stringify(snapshot.dimensions)&&previous.projectName===snapshot.projectName)return;
+  if(previous&&previous.pages===snapshot.pages&&JSON.stringify(previous.dimensions)===JSON.stringify(snapshot.dimensions)&&previous.projectName===snapshot.projectName&&JSON.stringify(previous.simulationSettings)===JSON.stringify(snapshot.simulationSettings))return;
   editHistory=editHistory.slice(0,editHistoryIndex+1);
   editHistory.push({snapshot,label:editHistory.length?'步骤 '+(editHistoryIndex+1)+' · '+label:'初始状态'});
   editHistoryIndex=editHistory.length-1;
@@ -173,11 +202,13 @@ function restoreEditSnapshot(snapshot){
   restoringEditHistory=true;
   $('project-pages').innerHTML=snapshot.pages;
   dimensions={...snapshot.dimensions};
+  simulationSettings=normalizeSimulationSettings(snapshot.simulationSettings);
+  syncSimulationSettings();
   $('paper-width').value=String(dimensions.width);
   $('paper-height').value=String(dimensions.height);
-  $('paper-thickness').value=String(dimensions.thickness);
   document.querySelector('[data-scene-node="project"]').textContent=snapshot.projectName;
   selectedScene=document.querySelector('[data-scene-node="paper"]')??document.querySelector('[data-scene-node="project"]');
+  showProperty(activeProperty);
   if(isBookWorkspace())start(true);else start(folding);
   restoringEditHistory=false;
 }
@@ -217,6 +248,7 @@ function toggleEditLock(){
   editLocked=!editLocked;
   $('lock-check').textContent=editLocked?'☑':'☐';
   syncEditing();
+  showProperty(activeProperty);
   $('status').textContent=editLocked?'已锁定物体模式。':'已解除物体模式锁定。';
 }
 function runEditCommand(command){
@@ -322,6 +354,7 @@ function runWindowCommand(command){
   }
 }
 function selectTool(tool){
+  if(tool==='hand'||tool==='edit')viewportMode=tool==='hand'?'object':'edit';
   activeTool=tool;
   transformMode=null;transformAxis=null;
   document.querySelectorAll('[data-tool]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.tool===tool)));
@@ -354,14 +387,16 @@ function selectTool(tool){
     stapler:'订书机：固定纸样或其他物品。',
     edit:'编辑：显示纸样控制点，直接修改点的位置。',
   };
-  $('status').textContent=messages[tool]??'工具已选择。';
+  if(tool==='edit'&&workspace==='layout')showProperty('modifiers');
+  syncDisplay();
+  $('status').textContent=tool==='edit'&&workspace==='layout'?'编辑模式 · 在修改器中编辑纸张、折线和胶水。':messages[tool]??'工具已选择。';
 }
 
 function bookPages(){
   return [...document.querySelectorAll('#project-pages > details')].map((page,index)=>({
     number:index+1,
     name:page.querySelector(':scope > summary').textContent.trim(),
-    opacity:paperOpacity(page.dataset.opacity),
+    paper:readPaperProperties(page),
     objects:[...page.querySelectorAll(':scope > details')].flatMap(group=>
       [...group.querySelectorAll(':scope > .layer [data-scene-node]')].map(row=>({
         id:row.dataset.physicsId??(row.dataset.physicsId=crypto.randomUUID()),
@@ -370,6 +405,7 @@ function bookPages(){
         properties:row.dataset.mechanism?readMechanismProperties(row):undefined,
         visible:row.closest('.layer').querySelector('input[type=checkbox]')?.checked??true,
         ...dimensions,
+        ...(row.dataset.mechanism?{}:{paper:readPaperProperties(row),thickness:readPaperProperties(row).thickness}),
       }))),
   }));
 }
@@ -377,19 +413,231 @@ function readMechanismProperties(row){
   try{return mechanismProperties(JSON.parse(row.dataset.mechanismProperties??'{}'));}
   catch{return mechanismProperties();}
 }
+function readPaperProperties(row){
+  try{return paperProperties(JSON.parse(row?.dataset.paperProperties??'{}'),dimensions.thickness);}
+  catch{return paperProperties({},dimensions.thickness);}
+}
+
+function commitMechanismProperties(properties,label,{update=true}={}){
+  properties.position=constrainPosition(properties.position,properties.limits,dimensions.width,dimensions.height);
+  selectedScene.dataset.mechanismProperties=JSON.stringify(properties);
+  if(update)simulation?.updatePages?.(bookPages());
+  recordEditHistory(label);
+}
+
+function renderPaperEditProperties(name){
+  const panel=$('paper-edit-properties');
+  const row=selectedScene;
+  const mechanism=row.dataset.sceneNode==='mechanism';
+  const paper=row.dataset.sceneNode==='paper'||row.dataset.sceneNode==='page';
+  const sheetRow=row.dataset.sceneNode==='page'?row.parentElement:row;
+  const visible=(name==='modifiers'&&workspace==='layout')||
+    ((paper||mechanism)&&['physics','material','texture'].includes(name))||
+    (mechanism&&name==='constraints');
+  panel.hidden=!visible;
+  if(!visible)return false;
+  panel.replaceChildren();
+  const editor=document.createElement('details');
+  editor.open=true;
+  const summary=document.createElement('summary');
+  summary.textContent=propertyNames[name];
+  editor.append(summary);
+  panel.append(editor);
+  const editable=!editLocked&&(mechanism||row.dataset.sceneNode==='page'?workspace==='layout':workspace==='fold'||workspace==='layout');
+  const props=mechanism?readMechanismProperties(selectedScene):null;
+  const sheet=props?.paper??(mechanism?paperProperties({},dimensions.thickness):readPaperProperties(sheetRow));
+  const saveSheet=()=>{
+    if(mechanism){
+      props.paper=paperProperties(sheet,dimensions.thickness);
+      commitMechanismProperties(props,'修改纸张属性');
+    }else{
+      sheetRow.dataset.paperProperties=JSON.stringify(paperProperties(sheet,dimensions.thickness));
+      if(workspace==='fold'){
+        if(name==='physics')start(folding);
+        else simulation?.setPaperAppearance?.(sheet);
+      }else simulation?.updatePages?.(bookPages());
+      recordEditHistory('修改纸张属性');
+    }
+  };
+  function field(title,value,update,options={},container=editor){
+    const label=document.createElement('label');
+    const input=document.createElement(options.choices?'select':'input');
+    if(options.choices){
+      for(const choice of options.choices)input.add(new Option(choice,choice));
+    }else if(typeof value==='boolean'){
+      input.type='checkbox';
+      input.checked=value;
+    }else{
+      input.type='number';
+      input.step='any';
+      input.min=String(options.min);
+      input.max=String(options.max);
+      input.required=true;
+    }
+    if(typeof value!=='boolean')input.value=String(value);
+    input.disabled=!editable;
+    input.onchange=()=>{
+      if(row!==selectedScene||!container.isConnected||editLocked)return;
+      if(!input.checkValidity()){input.value=String(value);return;}
+      value=options.choices?input.value:input.type==='checkbox'?input.checked:input.valueAsNumber;
+      update(value);
+    };
+    const text=document.createElement('span');
+    text.className='property-label';
+    const unit=input.type==='number'?['mm','g/m²'].find(unit=>title.endsWith(' '+unit)):undefined;
+    text.textContent=unit?title.slice(0,-unit.length-1):title;
+    label.className=input.type==='checkbox'?'property-choice':'property-row';
+    if(input.type==='checkbox'||unit){
+      const control=document.createElement('span');
+      if(unit){
+        control.className='property-number';
+        const suffix=document.createElement('span');
+        suffix.className='property-unit';
+        suffix.textContent=unit;
+        control.append(input,suffix);
+        label.append(text,control);
+      }else{
+        control.append(input,text);
+        label.append(control);
+      }
+    }else label.append(text,input);
+    container.append(label);
+  }
+  if(name==='material'||name==='texture'){
+    field(name==='material'?'纸张材质':'表面处理',sheet[name],value=>{sheet[name]=value;saveSheet();},
+      {choices:name==='material'?paperMaterials:paperTextures});
+    const hint=document.createElement('p');
+    hint.className='property-hint';
+    hint.textContent='预设随项目保存。实体视图使用统一外观。';
+    editor.append(hint);
+  }else if(name==='physics'){
+    for(const [key,label,min,max] of [
+      ['thickness','厚度 mm',.05,5],['hardness','硬度',.1,10],['friction','接触摩擦',0,1],['weight','克重 g/m²',10,1000],
+    ])field(label,sheet[key],value=>{sheet[key]=value;saveSheet();},{min,max});
+  }else{
+    editor.remove();
+    renderMechanismStack({panel,row,name,editable,props,field});
+  }
+  return true;
+}
+const stackExpansion=new WeakMap();
+
+function renderMechanismStack({panel,row,name,editable,props,field}){
+  let expansion=stackExpansion.get(row);
+  if(!expansion)stackExpansion.set(row,expansion=new Map());
+  const stack=propertyStack(panel,{
+    name:propertyNames[name],editable:!editLocked&&(name==='modifiers'?workspace==='layout':editable),
+    expansion,valid:()=>row===selectedScene&&!panel.hidden&&!editLocked,
+  });
+  const save=(label,refresh=false)=>{
+    commitMechanismProperties(props,label);
+    if(refresh)renderPaperEditProperties(name);
+  };
+  if(name==='constraints'){
+    const definitions={
+      spine:['对齐书脊','⌖','机构中心位于书脊平面，世界 X = 0。'],
+      boundary:['跨页边界','▣','机构中心限制在跨页的 X、Z 边界内。'],
+      range:['移动范围','↔','从世界原点限制 X、Y、Z 各轴的移动距离。'],
+    };
+    const limits=props.limits;
+    limits.cards??=Object.keys(definitions).filter(key=>limits[key]);
+    for(const [key,[title]] of Object.entries(definitions)){
+      stack.add(title,()=>{
+        limits.cards.push(key);
+        limits[key]=true;
+        expansion.set(key,true);
+        save('添加'+title,true);
+      },limits.cards.includes(key)?'已添加':'');
+    }
+    for(const key of limits.cards){
+      const [title,icon,detail]=definitions[key];
+      const body=stack.card(key,{title,icon,detail,enabled:limits[key],
+        toggle:()=>{limits[key]=!limits[key];save('切换'+title,true);},
+        remove:()=>{limits.cards=limits.cards.filter(item=>item!==key);limits[key]=false;save('移除'+title,true);},
+      });
+      if(key==='range')field('各轴上限 mm',limits.distance,value=>{limits.distance=value;save('调整移动范围');},{min:0,max:320},body);
+    }
+    return;
+  }
+  if(!props){
+    stack.add('纸张',()=>addMechanism('v-fold-quad',true));
+    return;
+  }
+  const quadrilateral=row.dataset.mechanism==='v-fold-quad';
+  const reach=Math.min(dimensions.width,dimensions.height)*.3;
+  const modifier=props.modifiers??{
+    width:reach*2,depth:reach*.8,creaseNearX:0,creaseFarX:0,pressure:1,hasCrease:true,hasGlue:true,legacyLayout:true,
+  };
+  const change=(label,refresh=false)=>{
+    props.modifiers=modifier;
+    save(label,refresh);
+  };
+  stack.add('纸张',()=>{},'当前机构已有纸张底层');
+  stack.add('压痕笔',()=>{
+    modifier.hasCrease=true;modifier.creaseEnabled=true;
+    expansion.set('crease',true);
+    change('添加压痕笔',true);
+  },modifier.hasCrease?'已添加':'');
+  stack.add('胶水',()=>{
+    modifier.hasGlue=true;modifier.glueEnabled=true;
+    expansion.set('glue',true);
+    change('添加胶水',true);
+  },modifier.hasGlue?'已添加':!modifier.hasCrease?'先添加压痕笔':'');
+  const paper=stack.card('paper',{title:'纸张',icon:'▱',detail:quadrilateral?'':'三角 V 折使用随书页尺寸生成的纸样。'});
+  if(quadrilateral){
+    for(const [key,label,min,max] of [['width','宽度 mm',10,160],['depth','深度 mm',5,160]]){
+      field(label,modifier[key],value=>{modifier[key]=value;modifier.legacyLayout=false;change('修改纸张尺寸',true);},{min,max},paper);
+    }
+  }
+  if(modifier.hasCrease){
+    const body=stack.card('crease',{title:'压痕笔',icon:'╱',enabled:modifier.creaseEnabled!==false,
+      toggle:()=>{modifier.creaseEnabled=modifier.creaseEnabled===false;change('切换压痕笔',true);},
+      remove:()=>{modifier.hasCrease=false;modifier.hasGlue=false;change('移除压痕笔和胶水',true);},
+    });
+    const limit=Math.min(40,modifier.width/2-1);
+    if(quadrilateral)for(const [key,label] of [['creaseNearX','近端 X mm'],['creaseFarX','远端 X mm']]){
+      field(label,modifier[key],value=>{modifier[key]=value;modifier.legacyLayout=false;change('修改压痕线');},{min:-limit,max:limit},body);
+    }
+    field('压痕力度',modifier.pressure,value=>{modifier.pressure=value;change('修改压痕力度');},{min:.1,max:10},body);
+  }
+  if(modifier.hasGlue){
+    const body=stack.card('glue',{title:'胶水',icon:'●',enabled:modifier.glueEnabled!==false&&modifier.creaseEnabled!==false,
+      detail:modifier.creaseEnabled===false?'压痕笔停用时，胶水暂不参与仿真。':'',
+      toggle:()=>{modifier.glueEnabled=modifier.glueEnabled===false;change('切换胶水',true);},
+      remove:()=>{modifier.hasGlue=false;change('移除胶水',true);},
+    });
+    props.glueFaces.forEach((face,index)=>{
+      const section=document.createElement('details');
+      section.className='stack-glue-face';
+      section.open=index===0;
+      const title=document.createElement('summary');
+      title.textContent=index===0?'左侧':'右侧';
+      section.append(title);body.append(section);
+      const saveGlue=()=>change('修改胶水');
+      field('编号',face.id,value=>{face.id=Math.round(value);saveGlue();},{min:1,max:9999},section);
+      field('方向',face.facing==='up'?'朝上':'朝下',value=>{face.facing=value==='朝上'?'up':'down';saveGlue();},{choices:['朝上','朝下']},section);
+      for(const axis of ['x','y','z']){
+        field('位置 '+axis.toUpperCase()+' mm',face.position[axis],value=>{face.position[axis]=value;saveGlue();},{min:-160,max:160},section);
+      }
+    });
+  }
+}
 function syncMechanismProperties(){
   const properties=readMechanismProperties(selectedScene);
   for(const axis of ['x','y','z']){
     $('mechanism-position-'+axis).value=String(properties.position[axis]);
     $('mechanism-rotation-'+axis).value=String(properties.rotation[axis]);
   }
-  $('mechanism-offset-y').value=String(properties.offsetY);
-  for(const axis of ['x','y','z'])$('mechanism-scale-'+axis).value=String(properties['scale'+axis.toUpperCase()]);
+  // Map the existing project fields to the world axes shown in the inspector.
+  $('mechanism-offset-z').value=String(-properties.offsetY);
+  $('mechanism-scale-x').value=String(properties.scaleX);
+  $('mechanism-scale-y').value=String(properties.scaleZ);
+  $('mechanism-scale-z').value=String(properties.scaleY);
   const bounds=mechanismBounds(dimensions.width,dimensions.height,properties);
-  $('mechanism-offset-y').min=String(bounds.minY);
-  $('mechanism-offset-y').max=String(bounds.maxY);
+  $('mechanism-offset-z').min=String(-bounds.maxY);
+  $('mechanism-offset-z').max=String(-bounds.minY);
   $('mechanism-scale-x').max=String(bounds.maxScaleX);
-  $('mechanism-scale-y').max=String(bounds.maxScaleY);
+  $('mechanism-scale-z').max=String(bounds.maxScaleY);
   document.querySelectorAll('#mechanism-form input,#mechanism-form select').forEach(control=>control.disabled=workspace!=='layout');
 }
 let selectedGlueFace=0;
@@ -421,9 +669,8 @@ function applyGlueProperties(){
     face.position[axis]=$('glue-position-'+axis).valueAsNumber;
     face.rotation[axis]=$('glue-rotation-'+axis).valueAsNumber;
   }
-  selectedScene.dataset.mechanismProperties=JSON.stringify(properties);
+  commitMechanismProperties(properties,'修改胶水');
   syncGlueProperties();
-  simulation?.updatePages(bookPages());
 }
 document.querySelectorAll('[data-glue-face]').forEach(button=>button.onclick=()=>{
   if(selectedScene.dataset.sceneNode!=='mechanism')return;
@@ -447,20 +694,20 @@ function applyMechanismProperties(){
   if(inputs.some(input=>!Number.isFinite(input.valueAsNumber)))return;
   const current=readMechanismProperties(selectedScene);
   const properties=mechanismProperties({
+    ...current,
     position:{x:$('mechanism-position-x').valueAsNumber,y:$('mechanism-position-y').valueAsNumber,z:$('mechanism-position-z').valueAsNumber},
     rotation:{x:$('mechanism-rotation-x').valueAsNumber,y:$('mechanism-rotation-y').valueAsNumber,z:$('mechanism-rotation-z').valueAsNumber},
-    offsetY:$('mechanism-offset-y').valueAsNumber,
+    offsetY:-$('mechanism-offset-z').valueAsNumber,
     scaleX:$('mechanism-scale-x').valueAsNumber,
-    scaleY:$('mechanism-scale-y').valueAsNumber,
-    scaleZ:$('mechanism-scale-z').valueAsNumber,
+    scaleY:$('mechanism-scale-z').valueAsNumber,
+    scaleZ:$('mechanism-scale-y').valueAsNumber,
     glueFaces:current.glueFaces});
   properties.scaleY=Math.min(properties.scaleY,mechanismBounds(dimensions.width,dimensions.height,properties).maxScaleY);
   const bounds=mechanismBounds(dimensions.width,dimensions.height,properties);
   properties.scaleX=Math.min(properties.scaleX,bounds.maxScaleX);
   properties.offsetY=Math.max(bounds.minY,Math.min(bounds.maxY,properties.offsetY));
-  selectedScene.dataset.mechanismProperties=JSON.stringify(properties);
+  commitMechanismProperties(properties,'修改机构属性');
   syncMechanismProperties();
-  simulation?.updatePages(bookPages());
 }
 let transformSnapshot;
 let transformPointer;
@@ -469,6 +716,7 @@ function selectedMechanism(){
 }
 function writeMechanismTransform(properties){
   if(!selectedMechanism())return;
+  properties.position=constrainPosition(properties.position,properties.limits,dimensions.width,dimensions.height);
   selectedScene.dataset.mechanismProperties=JSON.stringify(mechanismProperties(properties));
   syncMechanismProperties();
   simulation?.updatePages(bookPages());
@@ -507,8 +755,8 @@ document.addEventListener('pointermove',event=>{
   const properties=mechanismProperties(transformPointer.base);
   const axis=(transformAxis??'x').toLowerCase();
   const delta=(event.clientX-transformPointer.startX)*.25;
-  const target=transformMode==='move'?properties.position:properties.rotation;
-  target[axis]+=transformMode==='move'?delta:delta*2;
+  if(transformMode==='move')properties.position[axis]+=delta;
+  else properties.rotation=rotateAroundWorldAxis(properties.rotation,axis,delta*2);
   writeMechanismTransform(properties);
   event.preventDefault();
 });
@@ -516,6 +764,7 @@ document.addEventListener('pointerup',event=>{
   if(!transformPointer||transformPointer.id!==event.pointerId)return;
   transformPointer=undefined;
   transformMode=null;transformAxis=null;transformSnapshot=undefined;
+  recordEditHistory('变换机构');
   $('status').textContent='变换已确认。';
 });
 $('mechanism-form').onsubmit=event=>{event.preventDefault();applyMechanismProperties();};
@@ -528,8 +777,6 @@ function scrubStep(input){
   if(input.id.includes('rotation')||input.id==='angle')return 1;
   if(input.id.includes('position'))return .5;
   if(input.id.includes('width')||input.id.includes('height'))return 1;
-  if(input.id.includes('opacity'))return .05;
-  if(input.id.includes('thickness'))return .01;
   return .05;
 }
 function updateScrubValue(input,start,value){
@@ -548,7 +795,6 @@ function finishScrub(cancel=false){
   if(cancel)input.value=String(value);
   else if(input.id.startsWith('glue-'))applyGlueProperties();
   else if(input.id.startsWith('mechanism-'))applyMechanismProperties();
-  else if(input.id==='page-opacity')$('page-opacity').dispatchEvent(new Event('input',{bubbles:true}));
   else if(input.id==='angle')simulation?.finishAngle();
   else if(input.closest('#paper-form'))$('paper-form').requestSubmit();
   scrubState=undefined;
@@ -574,8 +820,8 @@ document.addEventListener('pointercancel',()=>finishScrub(true));
 function updateBookPage(number){
   currentBookPage=number;
   $('current-page').textContent=`${number} / ${bookPages().length}`;
-  $('previous-page').disabled=number<=1;
-  $('next-page').disabled=number>=10;
+  $('previous-page').disabled=!simulationSettings.enabled||number<=1;
+  $('next-page').disabled=!simulationSettings.enabled||number>=$('project-pages').children.length;
   const page=document.querySelectorAll('#project-pages > details')[number-1];
   if(!page)return;
   const pageTitle=page.querySelector(':scope > summary');
@@ -588,7 +834,6 @@ function updateBookPage(number){
   selectedScene=pageTitle;
   $('selected-name').textContent=pageTitle.textContent.trim();
   simulation?.setSelection?.({type:'page',page:number-1});
-  $('page-opacity').value=String(paperOpacity(page.dataset.opacity));
   document.querySelectorAll('[data-layer]').forEach(button=>button.setAttribute('aria-pressed','false'));
   $('paper-properties').hidden=true;
   $('desk-properties').hidden=true;
@@ -598,8 +843,36 @@ function updateBookPage(number){
 function syncDisplay(){
   simulation?.setDisplay({
     paper:$('paper-visible').checked,desk:$('desk-visible').checked,
-    grid:$('grid').checked,wire:$('wire').checked,map:!$('map').hidden,
+    grid:$('grid').checked,shading,mode:viewportMode,map:!$('map').hidden,
   });
+}
+function observationPage(number=currentBookPage){
+  return $('project-pages').children[number-1];
+}
+function readObservationView(page){
+  try{return normalizeObservationView(JSON.parse(page?.dataset.observationView??'null'));}
+  catch{return 'front';}
+}
+function syncObservationProperties(){
+  const view=readObservationView(observationPage());
+  const select=$('observation-view');
+  select.value=typeof view==='string'?view:'current';
+  select.disabled=!simulation?.setObservationView||workspace==='show';
+  $('capture-observation-view').disabled=select.disabled;
+}
+function saveObservationView(view){
+  const page=observationPage();
+  if(!page||!simulation?.setObservationView||workspace==='show')return;
+  const label=observationViews.get(view)?.label??'当前角度';
+  page.dataset.observationView=JSON.stringify(view);
+  recordEditHistory('设置观察角度');
+  syncObservationProperties();
+  $('status').textContent=`已将第 ${currentBookPage} 页的最佳观察角度设为${label}。`;
+}
+function applyDemoView(number){
+  const preset=$('demo-view-preset').value;
+  if(preset==='auto')simulation?.setObservationView?.(readObservationView(observationPage(number)));
+  else simulation?.setView(preset);
 }
 let demoPage=1;
 function stopDemo(){
@@ -610,7 +883,7 @@ function stopDemo(){
   $('demo-play').textContent='继续';
 }
 function startDemo(replay=false){
-  if(workspace!=='show'||!simulation)return;
+  if(workspace!=='show'||!simulation||!simulationSettings.enabled)return;
   const setDemoProgress=value=>{
     $('simulation-progress').value=String(value);
     $('simulation-progress-value').textContent=value+'%';
@@ -625,8 +898,6 @@ function startDemo(replay=false){
   const run=demoRunId;
   demoPlaying=true;
   $('demo-play').textContent='暂停';
-  const view=$('demo-view-preset').value;
-  simulation.setView(view);
   const schedule=(delay,action)=>{demoTimer=setTimeout(()=>{
     if(!demoPlaying||run!==demoRunId)return;
     action();
@@ -639,6 +910,7 @@ function startDemo(replay=false){
       return;
     }
     simulation.setPage(demoPage);
+    applyDemoView(demoPage);
     const progress=Number($('simulation-progress').value);
     if(progress<50)setDemoProgress(0);
     schedule(progress<50?700:0,()=>{
@@ -661,13 +933,15 @@ function startDemo(replay=false){
   };
   playPage();
 }
-async function start(mode) {
+async function start(mode, state=simulation?.getState?.()??savedBookState) {
+  closeViewportMenu();
   const startId=++simulationStartId;
   folding = mode;
   debugLog.record('workspace',mode?'folding':'book',workspace);
-  const state=simulation?.getState?.();
-  if(state)savedBookState=state;
+  savedBookState=state;
   simulation?.close();
+  simulation=undefined;
+  syncObservationProperties();
   if(isBookWorkspace()){
     $('fold-controls').hidden=true;
     $('fold').hidden=true;
@@ -685,17 +959,17 @@ async function start(mode) {
       if(startId!==simulationStartId)return;
       simulation=openVMechanismSimulation($('viewport'),$('minimap'),$('axis'),{
         ...dimensions,pages:bookPages(),onPageChange:updateBookPage,
-        onMetric:(ms,sleeping)=>{if(isBookWorkspace())$('metrics').textContent=sleeping?'XPBD · 静止':`XPBD 求解 ${ms.toFixed(1)} ms`;},
+        onMetric:(ms,sleeping)=>{if(isBookWorkspace()&&simulationSettings.enabled)$('metrics').textContent=sleeping?'XPBD · 静止':`XPBD 求解 ${ms.toFixed(1)} ms`;},
       },message=>$('status').textContent=message);
       currentBookPage=savedBookState?.currentPage??currentBookPage;
       updateBookPage(currentBookPage);
       simulation.setPage(currentBookPage);
-      simulation.setDisplay({
-        paper:$('paper-visible').checked,desk:$('desk-visible').checked,
-        grid:$('grid').checked,wire:$('wire').checked,map:!$('map').hidden,
-      });
+      syncDisplay();
       simulation.setProgress(progress);
       if(savedBookState)simulation.restoreState(savedBookState);
+      simulation.setSimulationSettings(simulationSettings);
+      syncSimulationSettings();
+      if(workspace==='show')startDemo(true);
     }catch(error){
       simulation=undefined;
       $('status').textContent='无法启动 V 型立体纸机构。请检查 WebGL 支持。';
@@ -716,11 +990,14 @@ async function start(mode) {
     ({openPaperSimulation}=await import('./view.ts'));
     if(startId!==simulationStartId)return;
     simulation = openPaperSimulation($('viewport'), $('minimap'), $('axis'), {
-      ...dimensions, crease: mode ? { axis: 'x', at: dimensions.width/2, moving: 1 } : undefined,
+      ...dimensions, ...readPaperProperties(document.querySelector('[data-scene-node="paper"]')),
+      crease: mode ? { axis: 'x', at: dimensions.width/2, moving: 1 } : undefined,
     }, () => document.querySelector('[name="release"]:checked').value === 'hold',
     message => {if(workspace==='fold')$('status').textContent=message;},
-    ms => {if(workspace==='fold')$('metrics').textContent=`本帧求解 ${ms.toFixed(1)} ms`;});
+    ms => {if(workspace==='fold'&&simulationSettings.enabled)$('metrics').textContent=`本帧求解 ${ms.toFixed(1)} ms`;});
     syncDisplay();
+    simulation.setSimulationSettings(simulationSettings);
+    syncSimulationSettings();
   } catch (error) {
     simulation = undefined;
     $('status').textContent = '无法启动三维视口。请检查 WebGL 支持。';
@@ -729,15 +1006,12 @@ async function start(mode) {
 }
 function pickLayer(layer){
   const paper=layer==='paper';
-  selectedScene=paper?paperRow:document.querySelector('[data-layer="desk"]');
+  const currentPaper=document.querySelector('[data-scene-node="paper"]')??paperRow;
+  selectedScene=paper?currentPaper:document.querySelector('[data-layer="desk"]');
   $('paper-properties').hidden=!paper;
   $('desk-properties').hidden=paper;
-  $('selected-name').textContent=paper?paperRow.textContent:'工作台';
+  $('selected-name').textContent=paper?currentPaper.textContent:'工作台';
   if(paper)simulation?.setSelection?.({type:'page',page:currentBookPage-1});
-  if(paper){
-    const page=document.querySelectorAll('#project-pages > details')[currentBookPage-1];
-    $('page-opacity').value=String(paperOpacity(page?.dataset.opacity));
-  }
   document.querySelectorAll('[data-layer]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.layer===layer)));
   showProperty(activeProperty);
 }
@@ -765,10 +1039,9 @@ document.querySelector('.outliner').addEventListener('click',event=>{
   }else if(row.dataset.sceneNode==='paper'){
     simulation?.setSelection?.({type:'page',page:currentBookPage-1});
   }
-  if(page){
+  if(page&&simulationSettings.enabled){
     const number=Number(page.dataset.pageNumber);
     currentBookPage=number;
-    $('page-opacity').value=String(paperOpacity(page.dataset.opacity));
     $('current-page').textContent=`${number} / 10`;
     $('previous-page').disabled=number<=1;
     $('next-page').disabled=number>=10;
@@ -783,6 +1056,7 @@ document.querySelectorAll('[data-workspace]').forEach(button=>button.onclick=()=
   const previous=workspace;
   workspace=button.dataset.workspace;
   if(previous===workspace)return;
+  closeViewportMenu();
   const editable=workspace==='fold';
   const simulationWorkspace=isBookWorkspace();
   document.querySelectorAll('[data-workspace]').forEach(tab=>tab.setAttribute('aria-pressed',String(tab===button)));
@@ -791,7 +1065,6 @@ document.querySelectorAll('[data-workspace]').forEach(button=>button.onclick=()=
     stopDemo();
     if(workspace==='show'){
       start(true);
-      startDemo(true);
     }else if(previous==='show'){
       start(false);
     }
@@ -800,8 +1073,11 @@ document.querySelectorAll('[data-workspace]').forEach(button=>button.onclick=()=
   }
   stopDemo();
   simulation?.cancelDrag();
-  if(!simulationWorkspace&&!editable&&simulation){
-    simulation.close();
+  if(!simulationWorkspace&&!editable){
+    simulationStartId++;
+    const state=simulation?.getState?.();
+    if(state)savedBookState=state;
+    simulation?.close();
     simulation=undefined;
   }
   $('fold-workspace').hidden=!editable&&!simulationWorkspace;
@@ -817,7 +1093,6 @@ document.querySelectorAll('[data-workspace]').forEach(button=>button.onclick=()=
   if(!editable){
     if(simulationWorkspace){
       start(true);
-      if(workspace==='show')startDemo(true);
     }else{
       $('workspace-title').textContent=button.textContent;
       $('workspace-description').textContent=workspaceDescriptions[workspace];
@@ -845,20 +1120,9 @@ document.querySelectorAll('[data-tool]').forEach(button=>{
 $('reset').onclick = () => start(folding);
 $('paper-form').onsubmit=event=>{
   event.preventDefault();
-  dimensions={width:$('paper-width').valueAsNumber,height:$('paper-height').valueAsNumber,thickness:$('paper-thickness').valueAsNumber};
+  dimensions={width:$('paper-width').valueAsNumber,height:$('paper-height').valueAsNumber,thickness:dimensions.thickness};
   start(folding);
-};
-$('page-opacity').oninput=event=>{
-  const value=event.currentTarget.valueAsNumber;
-  const page=document.querySelectorAll('#project-pages > details')[currentBookPage-1];
-  if(!page||!Number.isFinite(value))return;
-  const opacity=paperOpacity(value);
-  page.dataset.opacity=String(opacity);
-  simulation?.setPageOpacity?.(currentBookPage-1,opacity);
-};
-$('page-opacity').onblur=()=>{
-  const page=document.querySelectorAll('#project-pages > details')[currentBookPage-1];
-  $('page-opacity').value=String(paperOpacity(page?.dataset.opacity));
+  recordEditHistory('修改纸张尺寸');
 };
 $('simulation-progress').oninput=()=>{
   const value=Number($('simulation-progress').value);
@@ -879,7 +1143,7 @@ const cards=[...document.querySelectorAll('[data-paper]')];
 const mechanismCards=[...document.querySelectorAll('.asset-card[data-mechanism]')];
 function syncEditing(){
   const readonly=workspace==='sim'||workspace==='show';
-  document.querySelectorAll('#paper-form input,#paper-form button,#page-opacity,#paper-properties input,#mechanism-form input,#mechanism-form select,[data-command],#reset').forEach(control=>{
+  document.querySelectorAll('#paper-form input,#paper-form button,#paper-properties input,#mechanism-form input,#mechanism-form select,[data-command],#reset').forEach(control=>{
     control.disabled=editLocked|| (control.closest('#mechanism-form')?workspace!=='layout':readonly);
   });
   mechanismCards.forEach(card=>{
@@ -897,8 +1161,8 @@ function filterAssets(){
   empty.hidden=[...cards,...mechanismCards].some(card=>!card.hidden);
   empty.textContent='没有匹配的资源。';
 }
-for(const card of mechanismCards)card.onclick=()=>{
-  if(workspace!=='layout')return;
+function addMechanism(type,fromPaper=false){
+  if(workspace!=='layout'||editLocked)return;
   const page=$('project-pages').children[currentBookPage-1];
   const group=page.querySelector(':scope > details');
   const row=document.createElement('div');
@@ -906,10 +1170,13 @@ for(const card of mechanismCards)card.onclick=()=>{
   const button=document.createElement('button');
   button.dataset.sceneNode='mechanism';
   button.dataset.physicsId=crypto.randomUUID();
-  button.dataset.mechanism=card.dataset.mechanism;
-  button.dataset.mechanismProperties=JSON.stringify(mechanismProperties());
-  const count=document.querySelectorAll('[data-scene-node="mechanism"][data-mechanism="'+card.dataset.mechanism+'"]').length+1;
-  const name=vFoldForms[card.dataset.mechanism].name;
+  button.dataset.mechanism=type;
+  const reach=Math.min(dimensions.width,dimensions.height)*.3;
+  button.dataset.mechanismProperties=JSON.stringify(mechanismProperties(fromPaper?{
+    modifiers:{width:reach*2,depth:reach*.8,hasCrease:false,hasGlue:false},
+  }:{}));
+  const count=document.querySelectorAll('[data-scene-node="mechanism"][data-mechanism="'+type+'"]').length+1;
+  const name=fromPaper?'新纸张':vFoldForms[type].name;
   button.textContent=count===1?name:`${name} ${count}`;
   button.setAttribute('aria-haspopup','menu');
   const label=document.createElement('label');
@@ -925,10 +1192,12 @@ for(const card of mechanismCards)card.onclick=()=>{
   page.open=group.open=true;
   button.click();
   selectedGlueFace=0;
-  showProperty('object');
+  showProperty(fromPaper?'modifiers':'object');
   simulation?.updatePages(bookPages());
+  recordEditHistory(fromPaper?'新建纸张':'添加机构');
   $('status').textContent=`已添加到第 ${currentBookPage} 页的翻页纸机构。`;
-};
+}
+for(const card of mechanismCards)card.onclick=()=>addMechanism(card.dataset.mechanism);
 function deleteMechanism(row){
   if(workspace!=='layout'||row?.dataset.sceneNode!=='mechanism')return false;
   const page=row.closest('#project-pages > details');
@@ -960,7 +1229,8 @@ document.querySelectorAll('[data-category]').forEach(button=>button.onclick=()=>
 });
 for(const card of cards)card.onclick=()=>{
   const [width,height]=card.dataset.paper.split(',');
-  $('paper-width').value=width;$('paper-height').value=height;$('paper-thickness').value=String(DEFAULT_PAPER_THICKNESS);
+  $('paper-width').value=width;
+  $('paper-height').value=height;
   $('paper-visible').checked=true;pickLayer('paper');setAssets(false);$('library-toggle').focus();
   $('paper-form').requestSubmit();
 };
@@ -994,6 +1264,7 @@ divider.addEventListener('keydown',event=>{
   resizeTools(event.key==='Home'?112:event.key==='End'?280:width+(event.key==='ArrowRight'?10:-10));
 });
 for(const id of ['wire','grid','paper-visible','desk-visible'])$(id).onchange=()=>{
+  if(id==='wire')shading=$('wire').checked?'wireframe':'solid';
   syncDisplay();
   if(isBookWorkspace())simulation?.updatePages(bookPages());
 };
@@ -1032,9 +1303,49 @@ $('angle').oninput = () => {
 };
 $('angle').onchange = () => simulation?.finishAngle();
 document.querySelectorAll('[data-view]').forEach(button => button.onclick = () => simulation?.setView(button.dataset.view));
-$('demo-view-preset').onchange=()=>simulation?.setView($('demo-view-preset').value);
+$('observation-view').onchange=event=>{
+  const view=event.target.value;
+  if(!observationViews.has(view))return;
+  simulation?.setObservationView?.(view);
+  saveObservationView(view);
+};
+$('capture-observation-view').onclick=()=>{
+  const view=simulation?.getCameraView?.();
+  if(view)saveObservationView(view);
+};
+$('demo-view-preset').onchange=()=>applyDemoView(currentBookPage);
 $('demo-play').onclick=()=>demoPlaying?stopDemo():startDemo(false);
 $('demo-replay').onclick=()=>startDemo(true);
+function syncSimulationSettings(){
+  const {enabled,gravityEnabled,gravity,collisions}=simulationSettings;
+  $('realism-enabled').checked=enabled;
+  $('realism-gravity-enabled').checked=gravityEnabled;
+  $('realism-gravity').value=String(gravity);
+  $('realism-gravity').disabled=!gravityEnabled;
+  $('realism-collisions').checked=collisions;
+  for(const id of ['angle','simulation-progress','demo-play','demo-replay'])$(id).disabled=!enabled;
+  document.querySelectorAll('[data-book-pose]').forEach(button=>button.disabled=!enabled);
+  $('previous-page').disabled=!enabled||currentBookPage<=1;
+  $('next-page').disabled=!enabled||currentBookPage>=$('project-pages').children.length;
+  if(!enabled)$('metrics').textContent='仿真已暂停';
+}
+function applySimulationSettings(settings){
+  simulationSettings=normalizeSimulationSettings(settings);
+  if(!simulationSettings.enabled)stopDemo();
+  simulation?.setSimulationSettings(simulationSettings);
+  syncSimulationSettings();
+  recordEditHistory('设置拟真参数');
+  $('status').textContent=simulationSettings.enabled?'拟真设置已应用。':'仿真已暂停。';
+}
+for(const id of ['realism-enabled','realism-gravity-enabled','realism-gravity','realism-collisions']){
+  $(id).onchange=()=>applySimulationSettings({
+    enabled:$('realism-enabled').checked,
+    gravityEnabled:$('realism-gravity-enabled').checked,
+    gravity:$('realism-gravity').valueAsNumber,
+    collisions:$('realism-collisions').checked,
+  });
+}
+$('realism-reset').onclick=()=>applySimulationSettings();
 document.querySelectorAll('[data-command]').forEach(button=>{
   button.onclick=()=>$(button.dataset.command).click();
 });
@@ -1091,7 +1402,8 @@ function pageModel(){
   return [...document.querySelectorAll('#project-pages > details')].map((page,index)=>({
     number:index+1,
     name:page.querySelector(':scope > summary')?.textContent.trim()??String(index+1),
-    opacity:page.dataset.opacity??'1',
+    paperProperties:page.dataset.paperProperties,
+    observationView:readObservationView(page),
     groups:[...page.querySelectorAll(':scope > details')].map(group=>({
       name:group.querySelector(':scope > summary')?.textContent.trim()??'',
       objects:[...group.querySelectorAll(':scope > .layer')].map(layer=>{
@@ -1103,6 +1415,7 @@ function pageModel(){
           physicsId:button?.dataset.physicsId,
           mechanism:button?.dataset.mechanism,
           mechanismProperties:button?.dataset.mechanismProperties,
+          paperProperties:button?.dataset.paperProperties,
           visible:visible?.checked??true,
         };
       }),
@@ -1114,7 +1427,8 @@ function restorePageModel(model){
   model.forEach((pageData,pageIndex)=>{
     const page=document.createElement('details');
     page.dataset.pageNumber=String(pageIndex+1);
-    page.dataset.opacity=String(pageData.opacity??1);
+    if(pageData.paperProperties)page.dataset.paperProperties=pageData.paperProperties;
+    page.dataset.observationView=JSON.stringify(normalizeObservationView(pageData.observationView));
     page.open=pageIndex===0;
     const title=document.createElement('summary');
     title.textContent=pageData.name??String(pageIndex+1);
@@ -1140,6 +1454,7 @@ function restorePageModel(model){
         if(data.physicsId)button.dataset.physicsId=data.physicsId;
         if(data.mechanism)button.dataset.mechanism=data.mechanism;
         if(data.mechanismProperties)button.dataset.mechanismProperties=data.mechanismProperties;
+        if(data.paperProperties)button.dataset.paperProperties=data.paperProperties;
         button.textContent=data.name??'';button.setAttribute('aria-haspopup','menu');
         const label=document.createElement('label');
         const visible=document.createElement('input');visible.type='checkbox';visible.checked=data.visible!==false;
@@ -1158,19 +1473,24 @@ bindFileMenu({
   projectRoot:document.querySelector('[data-scene-node="project"]'),
   getDimensions:()=>dimensions,
   getState:()=>simulation?.getState?.(),
-  restoreState:state=>{savedBookState=state;},
+  getSimulationSettings:()=>simulationSettings,
   resetProject:()=>window.location.reload(),
   getPageModel:pageModel,
   restorePageModel,
   onStatus:message=>$('status').textContent=message,
   onProjectLoad:data=>{
     if(!data||!data.dimensions)return;
+    selectedScene=document.querySelector('[data-scene-node="paper"]')??document.querySelector('[data-scene-node="project"]');
+    if(workspace==='show')stopDemo();
+    simulationSettings=normalizeSimulationSettings(data.simulationSettings);
+    savedBookState=data.simulationState??null;
+    syncSimulationSettings();
     dimensions={...dimensions,...data.dimensions};
     $('paper-width').value=String(dimensions.width);
     $('paper-height').value=String(dimensions.height);
-    $('paper-thickness').value=String(dimensions.thickness);
     document.querySelector('[data-scene-node="project"]').textContent=data.projectName??'my little project';
-    if(isBookWorkspace())start(true);
+    showProperty(activeProperty);
+    if(isBookWorkspace()||workspace==='fold')start(isBookWorkspace()||folding,savedBookState);
   },
 });
 window.addEventListener('keydown', event => {

@@ -35,13 +35,14 @@ function shortcutFromEvent(event){
   return parts.join('+');
 }
 
-function projectSnapshot({projectPages,projectRoot,dimensions,getState,getPageModel}){
+function projectSnapshot({projectPages,projectRoot,dimensions,getState,getPageModel,getSimulationSettings}){
   return {
     format:'paper-fold-project',version:1,
     projectName:projectRoot.textContent.trim(),
     pages:getPageModel?.()??projectPages.innerHTML,
     dimensions:{...dimensions()},
     simulationState:getState?.()??null,
+    simulationSettings:getSimulationSettings(),
     savedAt:new Date().toISOString(),
   };
 }
@@ -57,7 +58,7 @@ function downloadSnapshot(snapshot,name){
 
 export function bindFileMenu({
   root,projectPages,projectRoot,getDimensions,getState,restoreState,onProjectLoad,
-  resetProject,onStatus,closeApp=()=>window.close(),getPageModel,restorePageModel,
+  resetProject,onStatus,closeApp=()=>window.close(),getPageModel,restorePageModel,getSimulationSettings,
 }){
   const input=document.querySelector('#project-file-input');
   const shortcutDialog=document.querySelector('#shortcut-dialog');
@@ -79,7 +80,7 @@ export function bindFileMenu({
   }
 
   function snapshot(){
-    return projectSnapshot({projectPages,projectRoot,dimensions:getDimensions,getState,getPageModel});
+    return projectSnapshot({projectPages,projectRoot,dimensions:getDimensions,getState,getPageModel,getSimulationSettings});
   }
 
   function saveLocal(){
