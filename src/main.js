@@ -392,11 +392,19 @@ function selectTool(tool){
   $('status').textContent=tool==='edit'&&workspace==='layout'?'编辑模式 · 在修改器中编辑纸张、折线和胶水。':messages[tool]??'工具已选择。';
 }
 
+function readPageDecorations(page){
+  try{
+    const decorations=JSON.parse(page.dataset.decorations??'[]');
+    return Array.isArray(decorations)?decorations.filter(id=>['star','heart','flower','lace','scallop'].includes(id)):[];
+  }catch{return [];}
+}
+
 function bookPages(){
   return [...document.querySelectorAll('#project-pages > details')].map((page,index)=>({
     number:index+1,
     name:page.querySelector(':scope > summary').textContent.trim(),
     paper:readPaperProperties(page),
+    decorations:readPageDecorations(page),
     objects:[...page.querySelectorAll(':scope > details')].flatMap(group=>
       [...group.querySelectorAll(':scope > .layer [data-scene-node]')].map(row=>({
         id:row.dataset.physicsId??(row.dataset.physicsId=crypto.randomUUID()),
@@ -582,17 +590,15 @@ function renderMechanismStack({panel,row,name,editable,props,field}){
     modifier.hasGlue=true;modifier.glueEnabled=true;
     expansion.set('glue',true);
     change('添加胶水',true);
-  },modifier.hasGlue?'已添加':!modifier.hasCrease?'先添加压痕笔':'');
-  const paper=stack.card('paper',{title:'纸张',icon:'▱',detail:quadrilateral?'':'三角 V 折使用随书页尺寸生成的纸样。'});
-  if(quadrilateral){
-    for(const [key,label,min,max] of [['width','宽度 mm',10,160],['depth','深度 mm',5,160]]){
-      field(label,modifier[key],value=>{modifier[key]=value;modifier.legacyLayout=false;change('修改纸张尺寸',true);},{min,max},paper);
-    }
+  },modifier.hasGlue?'已添加':'');
+  const paper=stack.card('paper',{title:'纸张',icon:'▱'});
+  for(const [key,label,min,max] of [['width','宽度 mm',10,160],['depth','深度 mm',5,160]]){
+    field(label,modifier[key],value=>{modifier[key]=value;change('修改纸张尺寸',true);},{min,max},paper);
   }
   if(modifier.hasCrease){
     const body=stack.card('crease',{title:'压痕笔',icon:'╱',enabled:modifier.creaseEnabled!==false,
       toggle:()=>{modifier.creaseEnabled=modifier.creaseEnabled===false;change('切换压痕笔',true);},
-      remove:()=>{modifier.hasCrease=false;modifier.hasGlue=false;change('移除压痕笔和胶水',true);},
+      remove:()=>{modifier.hasCrease=false;change('移除压痕笔',true);},
     });
     const limit=Math.min(40,modifier.width/2-1);
     if(quadrilateral)for(const [key,label] of [['creaseNearX','近端 X mm'],['creaseFarX','远端 X mm']]){
@@ -601,8 +607,7 @@ function renderMechanismStack({panel,row,name,editable,props,field}){
     field('压痕力度',modifier.pressure,value=>{modifier.pressure=value;change('修改压痕力度');},{min:.1,max:10},body);
   }
   if(modifier.hasGlue){
-    const body=stack.card('glue',{title:'胶水',icon:'●',enabled:modifier.glueEnabled!==false&&modifier.creaseEnabled!==false,
-      detail:modifier.creaseEnabled===false?'压痕笔停用时，胶水暂不参与仿真。':'',
+    const body=stack.card('glue',{title:'胶水',icon:'●',enabled:modifier.glueEnabled!==false,
       toggle:()=>{modifier.glueEnabled=modifier.glueEnabled===false;change('切换胶水',true);},
       remove:()=>{modifier.hasGlue=false;change('移除胶水',true);},
     });
@@ -633,7 +638,8 @@ function syncMechanismProperties(){
   $('mechanism-scale-x').value=String(properties.scaleX);
   $('mechanism-scale-y').value=String(properties.scaleZ);
   $('mechanism-scale-z').value=String(properties.scaleY);
-  const bounds=mechanismBounds(dimensions.width,dimensions.height,properties);
+  $('mechanism-subdivisions').value=String(properties.subdivisions);
+  const bounds=mechanismBounds(dimensions.width,dimensions.height,properties,vFoldForms[selectedScene.dataset.mechanism]?.shape);
   $('mechanism-offset-z').min=String(-bounds.maxY);
   $('mechanism-offset-z').max=String(-bounds.minY);
   $('mechanism-scale-x').max=String(bounds.maxScaleX);
@@ -701,9 +707,10 @@ function applyMechanismProperties(){
     scaleX:$('mechanism-scale-x').valueAsNumber,
     scaleY:$('mechanism-scale-z').valueAsNumber,
     scaleZ:$('mechanism-scale-y').valueAsNumber,
+    subdivisions:$('mechanism-subdivisions').valueAsNumber,
     glueFaces:current.glueFaces});
-  properties.scaleY=Math.min(properties.scaleY,mechanismBounds(dimensions.width,dimensions.height,properties).maxScaleY);
-  const bounds=mechanismBounds(dimensions.width,dimensions.height,properties);
+  properties.scaleY=Math.min(properties.scaleY,mechanismBounds(dimensions.width,dimensions.height,properties,vFoldForms[selectedScene.dataset.mechanism]?.shape).maxScaleY);
+  const bounds=mechanismBounds(dimensions.width,dimensions.height,properties,vFoldForms[selectedScene.dataset.mechanism]?.shape);
   properties.scaleX=Math.min(properties.scaleX,bounds.maxScaleX);
   properties.offsetY=Math.max(bounds.minY,Math.min(bounds.maxY,properties.offsetY));
   commitMechanismProperties(properties,'修改机构属性');
@@ -774,48 +781,50 @@ $('mechanism-form').onkeydown=event=>{
 };
 let scrubState;
 function scrubStep(input){
-  if(input.id.includes('rotation')||input.id==='angle')return 1;
+  if(input.step&&input.step!=='any')return Number(input.step);
+  if(input.id.includes('rotation'))return 1;
   if(input.id.includes('position'))return .5;
-  if(input.id.includes('width')||input.id.includes('height'))return 1;
   return .05;
 }
-function updateScrubValue(input,start,value){
-  const min=input.min===''?-Infinity:Number(input.min);
-  const max=input.max===''?Infinity:Number(input.max);
-  const next=value+Math.round((start.clientX-scrubState.startX)/4)*scrubStep(input);
-  input.value=String(Math.max(min,Math.min(max,next)));
-  if(input.id==='angle'){
-    $('angle-value').textContent=input.value+'°';
-    simulation?.aimFold(Number(input.value));
-  }
-}
-function finishScrub(cancel=false){
-  if(!scrubState)return;
-  const {input,value}=scrubState;
-  if(cancel)input.value=String(value);
-  else if(input.id.startsWith('glue-'))applyGlueProperties();
-  else if(input.id.startsWith('mechanism-'))applyMechanismProperties();
-  else if(input.id==='angle')simulation?.finishAngle();
-  else if(input.closest('#paper-form'))$('paper-form').requestSubmit();
-  scrubState=undefined;
-}
 document.addEventListener('pointerdown',event=>{
-  if(event.button!==0)return;
-  const label=event.target.closest?.('[data-scrub]');
-  if(!label)return;
-  const input=$(label.dataset.scrub);
-  if(!input||input.disabled)return;
-  event.preventDefault();
-  scrubState={input,value:input.valueAsNumber,startX:event.clientX};
-  label.setPointerCapture?.(event.pointerId);
+  if(event.button!==0||!event.isPrimary)return;
+  const input=event.target.closest?.('.property-content input[type=number]:enabled');
+  if(!input||input.readOnly||!Number.isFinite(input.valueAsNumber))return;
+  scrubState={input,id:event.pointerId,value:input.valueAsNumber,startX:event.clientX,dragged:false};
 });
 document.addEventListener('pointermove',event=>{
-  if(!scrubState)return;
+  if(scrubState?.id!==event.pointerId)return;
+  const {input,value,startX}=scrubState;
+  const delta=event.clientX-startX;
+  if(!scrubState.dragged){
+    if(Math.abs(delta)<4)return;
+    scrubState.dragged=true;
+    input.setPointerCapture(event.pointerId);
+    input.classList.add('scrubbing');
+  }
   event.preventDefault();
-  updateScrubValue(scrubState.input,event,scrubState.value);
+  const min=input.min===''?-Infinity:Number(input.min);
+  const max=input.max===''?Infinity:Number(input.max);
+  const step=scrubStep(input);
+  const base=input.step&&input.step!=='any'&&Number.isFinite(min)?min:value;
+  const next=base+(Math.round((value-base)/step)+Math.round(delta/4))*step;
+  input.value=String(Number(Math.max(min,Math.min(max,next)).toFixed(8)));
 });
-document.addEventListener('pointerup',()=>finishScrub());
-document.addEventListener('pointercancel',()=>finishScrub(true));
+function finishScrub(event){
+  if(scrubState?.id!==event.pointerId)return;
+  const {input,value,dragged}=scrubState;
+  scrubState=undefined;
+  if(!dragged)return;
+  input.classList.remove('scrubbing');
+  if(event.type==='pointercancel'){
+    input.value=String(value);
+  }else if(input.valueAsNumber!==value){
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+    input.closest('#paper-form')?.requestSubmit();
+  }
+}
+document.addEventListener('pointerup',finishScrub);
+document.addEventListener('pointercancel',finishScrub);
 
 function updateBookPage(number){
   currentBookPage=number;
@@ -833,7 +842,7 @@ function updateBookPage(number){
   document.querySelector('.outliner > details').open=true;
   selectedScene=pageTitle;
   $('selected-name').textContent=pageTitle.textContent.trim();
-  simulation?.setSelection?.({type:'page',page:number-1});
+  simulation?.setSelection?.({type:'none'});
   document.querySelectorAll('[data-layer]').forEach(button=>button.setAttribute('aria-pressed','false'));
   $('paper-properties').hidden=true;
   $('desk-properties').hidden=true;
@@ -959,6 +968,21 @@ async function start(mode, state=simulation?.getState?.()??savedBookState) {
       if(startId!==simulationStartId)return;
       simulation=openVMechanismSimulation($('viewport'),$('minimap'),$('axis'),{
         ...dimensions,pages:bookPages(),onPageChange:updateBookPage,
+        onSelect:selection=>{
+          const page=$('project-pages').children[selection.page];
+          if(selection.type==='mechanism'){
+            [...page.querySelectorAll('[data-physics-id]')]
+              .find(row=>row.dataset.physicsId===selection.id)?.click();
+          }else if(selection.type==='page'&&page){
+            selectedScene=page.querySelector(':scope > summary');
+            $('selected-name').textContent=selectedScene.textContent.trim();
+            showProperty(activeProperty);
+          }else if(selection.type==='cover'||selection.type==='none'){
+            selectedScene=document.querySelector('[data-scene-node="project"]');
+            $('selected-name').textContent=selection.type==='cover'?'封面':selectedScene.textContent.trim();
+            showProperty(activeProperty);
+          }
+        },
         onMetric:(ms,sleeping)=>{if(isBookWorkspace()&&simulationSettings.enabled)$('metrics').textContent=sleeping?'XPBD · 静止':`XPBD 求解 ${ms.toFixed(1)} ms`;},
       },message=>$('status').textContent=message);
       currentBookPage=savedBookState?.currentPage??currentBookPage;
@@ -1141,6 +1165,7 @@ $('next-page').onclick=()=>simulation?.nextPage?.();
 $('previous-page').onclick=()=>simulation?.previousPage?.();
 const cards=[...document.querySelectorAll('[data-paper]')];
 const mechanismCards=[...document.querySelectorAll('.asset-card[data-mechanism]')];
+const extraCards=[...document.querySelectorAll('[data-asset-category]')];
 function syncEditing(){
   const readonly=workspace==='sim'||workspace==='show';
   document.querySelectorAll('#paper-form input,#paper-form button,#paper-properties input,#mechanism-form input,#mechanism-form select,[data-command],#reset').forEach(control=>{
@@ -1155,10 +1180,12 @@ function syncEditing(){
 let category='all';
 function filterAssets(){
   const query=$('asset-search').value.trim().toLowerCase();
-  for(const card of cards)card.hidden=category==='mechanism'||!card.dataset.name.toLowerCase().includes(query);
-  for(const card of mechanismCards)card.hidden=category==='paper'||!card.dataset.name.toLowerCase().includes(query);
+  for(const card of [...cards,...mechanismCards,...extraCards]){
+    const type=card.dataset.assetCategory??(card.dataset.paper?'paper':'mechanism');
+    card.hidden=(category!=='all'&&type!==category)||!card.dataset.name.toLowerCase().includes(query);
+  }
   const empty=$('asset-empty');
-  empty.hidden=[...cards,...mechanismCards].some(card=>!card.hidden);
+  empty.hidden=[...cards,...mechanismCards,...extraCards].some(card=>!card.hidden);
   empty.textContent='没有匹配的资源。';
 }
 function addMechanism(type,fromPaper=false){
@@ -1172,9 +1199,9 @@ function addMechanism(type,fromPaper=false){
   button.dataset.physicsId=crypto.randomUUID();
   button.dataset.mechanism=type;
   const reach=Math.min(dimensions.width,dimensions.height)*.3;
-  button.dataset.mechanismProperties=JSON.stringify(mechanismProperties(fromPaper?{
-    modifiers:{width:reach*2,depth:reach*.8,hasCrease:false,hasGlue:false},
-  }:{}));
+  button.dataset.mechanismProperties=JSON.stringify(mechanismProperties({
+    modifiers:{width:reach*2,depth:reach*.8,hasCrease:!fromPaper,hasGlue:!fromPaper,legacyLayout:!fromPaper},
+  }));
   const count=document.querySelectorAll('[data-scene-node="mechanism"][data-mechanism="'+type+'"]').length+1;
   const name=fromPaper?'新纸张':vFoldForms[type].name;
   button.textContent=count===1?name:`${name} ${count}`;
@@ -1221,6 +1248,41 @@ function deleteMechanism(row){
   return true;
 }
 
+for(const card of extraCards)card.onclick=()=>{
+  const {asset,assetCategory,description}=card.dataset;
+  if(!['sticker','trim','finish'].includes(assetCategory)){
+    $('status').textContent=description;
+    return;
+  }
+  if(workspace!=='layout'||editLocked){
+    $('status').textContent='请在布置工作区解锁编辑后应用素材。';
+    return;
+  }
+  const page=$('project-pages').children[currentBookPage-1];
+  if(!page)return;
+  if(assetCategory==='finish'){
+    if(selectedScene?.dataset.sceneNode==='mechanism'){
+      const properties=readMechanismProperties(selectedScene);
+      properties.paper=paperProperties({...properties.paper,texture:asset},dimensions.thickness);
+      commitMechanismProperties(properties,'应用装裱');
+    }else{
+      page.dataset.paperProperties=JSON.stringify({...readPaperProperties(page),texture:asset});
+      simulation?.updatePages(bookPages());
+      recordEditHistory('应用装裱');
+    }
+    showProperty(activeProperty);
+    $('status').textContent='已应用装裱。切换到材质或渲染模式查看。';
+  }else{
+    const decorations=readPageDecorations(page);
+    const index=decorations.indexOf(asset);
+    if(index===-1)decorations.push(asset);
+    else decorations.splice(index,1);
+    page.dataset.decorations=JSON.stringify(decorations);
+    simulation?.updatePages(bookPages());
+    recordEditHistory(index===-1?'添加纸面装饰':'移除纸面装饰');
+    $('status').textContent=index===-1?'已贴到当前书页。再次点击同一素材可移除。':'已移除纸面装饰。';
+  }
+};
 $('asset-search').oninput=filterAssets;
 document.querySelectorAll('[data-category]').forEach(button=>button.onclick=()=>{
   category=button.dataset.category;
@@ -1403,6 +1465,7 @@ function pageModel(){
     number:index+1,
     name:page.querySelector(':scope > summary')?.textContent.trim()??String(index+1),
     paperProperties:page.dataset.paperProperties,
+    decorations:readPageDecorations(page),
     observationView:readObservationView(page),
     groups:[...page.querySelectorAll(':scope > details')].map(group=>({
       name:group.querySelector(':scope > summary')?.textContent.trim()??'',
@@ -1428,6 +1491,7 @@ function restorePageModel(model){
     const page=document.createElement('details');
     page.dataset.pageNumber=String(pageIndex+1);
     if(pageData.paperProperties)page.dataset.paperProperties=pageData.paperProperties;
+    if(Array.isArray(pageData.decorations))page.dataset.decorations=JSON.stringify(pageData.decorations);
     page.dataset.observationView=JSON.stringify(normalizeObservationView(pageData.observationView));
     page.open=pageIndex===0;
     const title=document.createElement('summary');

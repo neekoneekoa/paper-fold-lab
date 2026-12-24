@@ -97,7 +97,18 @@
   <button id="library-toggle" data-assets aria-controls="assets" aria-expanded="false"><span class="library-arrow" aria-hidden="true">▸</span><span>资源库</span></button>
   <section id="assets" class="library" aria-label="资源库" hidden>
    <nav class="asset-categories" aria-label="素材分类">
-    <button data-category="all" aria-pressed="true">全部</button><button data-category="paper" aria-pressed="false">纸张</button><button data-category="mechanism" aria-pressed="false">纸机构</button>
+    <button data-category="all" aria-pressed="true">全部</button>
+    <button data-category="sticker" aria-pressed="false">贴纸</button>
+    <button data-category="pattern" aria-pressed="false">图案</button>
+    <button data-category="paper" aria-pressed="false">纸张</button>
+    <button data-category="mechanism" aria-pressed="false">纸机构</button>
+    <button data-category="finish" aria-pressed="false">装裱</button>
+    <button data-category="trim" aria-pressed="false">花边</button>
+    <button data-category="stamp" aria-pressed="false">图章</button>
+    <button data-category="writing" aria-pressed="false">书写</button>
+    <button data-category="electronics" aria-pressed="false">电子机构</button>
+    <button data-category="lighting" aria-pressed="false">灯光</button>
+    <button data-category="special" aria-pressed="false">特殊物品</button>
    </nav>
    <div class="asset-body">
     <input id="asset-search" type="search" aria-label="搜索资源" placeholder="搜索资源…">
@@ -107,6 +118,31 @@
      <button id="paper-asset" class="asset-card" data-paper="80,80" data-name="普通打印纸 方形试片 A4"><span class="asset-preview"><span class="swatch square"></span></span><span>普通打印纸</span><small>80 × 80 mm</small></button>
      <button class="asset-card" data-paper="100,60" data-name="横向试片 长方形 普通打印纸"><span class="asset-preview"><span class="swatch wide"></span></span><span>横向试片</span><small>100 × 60 mm</small></button>
      <button class="asset-card" data-paper="60,100" data-name="纵向试片 长方形 普通打印纸"><span class="asset-preview"><span class="swatch tall"></span></span><span>纵向试片</span><small>60 × 100 mm</small></button>
+     <button class="asset-card" data-paper="210,297" data-name="A4纸 普通打印纸"><span class="asset-preview"><span class="swatch tall"></span></span><span>A4 纸</span><small>210 × 297 mm</small></button>
+     <button class="asset-card" data-paper="148,210" data-name="A5纸 普通打印纸"><span class="asset-preview"><span class="swatch tall"></span></span><span>A5 纸</span><small>148 × 210 mm</small></button>
+     <button type="button" class="asset-card" data-asset-category="sticker" data-asset="star" data-name="星星 贴纸" data-description="贴合当前书页"><span class="asset-preview asset-symbol" aria-hidden="true">★</span><span>星星</span><small>贴合当前书页</small></button>
+     <button type="button" class="asset-card" data-asset-category="sticker" data-asset="heart" data-name="爱心 贴纸" data-description="贴合当前书页"><span class="asset-preview asset-symbol" aria-hidden="true">♥</span><span>爱心</span><small>贴合当前书页</small></button>
+     <button type="button" class="asset-card" data-asset-category="sticker" data-asset="flower" data-name="小花 贴纸" data-description="贴合当前书页"><span class="asset-preview asset-symbol" aria-hidden="true">✿</span><span>小花</span><small>贴合当前书页</small></button>
+     <button type="button" class="asset-card" data-asset-category="pattern" data-asset="moon" data-name="月亮图案 图案" data-description="纸材承印与胶接 · 待实现"><span class="asset-preview asset-symbol" aria-hidden="true">☾</span><span>月亮图案</span><small>纸材承印与胶接 · 待实现</small></button>
+     <button type="button" class="asset-card" data-asset-category="pattern" data-asset="branch" data-name="枝叶图案 图案" data-description="纸材承印与胶接 · 待实现"><span class="asset-preview asset-symbol" aria-hidden="true">❧</span><span>枝叶图案</span><small>纸材承印与胶接 · 待实现</small></button>
+     <button type="button" class="asset-card" data-asset-category="finish" data-asset="镭射" data-name="镭射膜 装裱" data-description="应用到选中纸面"><span class="asset-preview asset-symbol" aria-hidden="true">◈</span><span>镭射膜</span><small>应用到选中纸面</small></button>
+     <button type="button" class="asset-card" data-asset-category="finish" data-asset="冷裱" data-name="冷裱膜 装裱" data-description="应用到选中纸面"><span class="asset-preview asset-symbol" aria-hidden="true">◇</span><span>冷裱膜</span><small>应用到选中纸面</small></button>
+     <button type="button" class="asset-card" data-asset-category="finish" data-asset="棱彩" data-name="棱彩膜 装裱" data-description="应用到选中纸面"><span class="asset-preview asset-symbol" aria-hidden="true">◆</span><span>棱彩膜</span><small>应用到选中纸面</small></button>
+     <button type="button" class="asset-card" data-asset-category="finish" data-asset="反光" data-name="反光膜 装裱" data-description="应用到选中纸面"><span class="asset-preview asset-symbol" aria-hidden="true">✦</span><span>反光膜</span><small>应用到选中纸面</small></button>
+     <button type="button" class="asset-card" data-asset-category="trim" data-asset="lace" data-name="蕾丝花边 花边" data-description="沿当前书页下边贴合"><span class="asset-preview asset-symbol" aria-hidden="true">❧</span><span>蕾丝花边</span><small>沿当前书页下边贴合</small></button>
+     <button type="button" class="asset-card" data-asset-category="trim" data-asset="scallop" data-name="贝壳花边 花边" data-description="沿当前书页下边贴合"><span class="asset-preview asset-symbol" aria-hidden="true">◡</span><span>贝壳花边</span><small>沿当前书页下边贴合</small></button>
+     <button type="button" class="asset-card" data-asset-category="stamp" data-asset="seal" data-name="花纹印章 图章" data-description="单色投影 · 待实现"><span class="asset-preview asset-symbol" aria-hidden="true">✾</span><span>花纹印章</span><small>单色投影 · 待实现</small></button>
+     <button type="button" class="asset-card" data-asset-category="stamp" data-asset="post" data-name="邮戳 图章" data-description="单色投影 · 待实现"><span class="asset-preview asset-symbol" aria-hidden="true">◎</span><span>邮戳</span><small>单色投影 · 待实现</small></button>
+     <button type="button" class="asset-card" data-asset-category="writing" data-asset="note" data-name="便签纸 书写" data-description="手写区域 · 待实现"><span class="asset-preview asset-symbol" aria-hidden="true">▤</span><span>便签纸</span><small>手写区域 · 待实现</small></button>
+     <button type="button" class="asset-card" data-asset-category="writing" data-asset="letter" data-name="信笺 书写" data-description="手写区域 · 待实现"><span class="asset-preview asset-symbol" aria-hidden="true">✎</span><span>信笺</span><small>手写区域 · 待实现</small></button>
+     <button type="button" class="asset-card" data-asset-category="electronics" data-asset="led" data-name="LED 电子机构" data-description="电子机构 · 待实现"><span class="asset-preview asset-symbol" aria-hidden="true">◉</span><span>LED</span><small>电子机构 · 待实现</small></button>
+     <button type="button" class="asset-card" data-asset-category="electronics" data-asset="rfid" data-name="RFID 标签 电子机构" data-description="电子机构 · 待实现"><span class="asset-preview asset-symbol" aria-hidden="true">≋</span><span>RFID 标签</span><small>电子机构 · 待实现</small></button>
+     <button type="button" class="asset-card" data-asset-category="lighting" data-asset="glow" data-name="暖光灯 灯光" data-description="灯光布置 · 待实现"><span class="asset-preview asset-symbol" aria-hidden="true">✦</span><span>暖光灯</span><small>灯光布置 · 待实现</small></button>
+     <button type="button" class="asset-card" data-asset-category="lighting" data-asset="strip" data-name="灯带 灯光" data-description="灯光布置 · 待实现"><span class="asset-preview asset-symbol" aria-hidden="true">━</span><span>灯带</span><small>灯光布置 · 待实现</small></button>
+     <button type="button" class="asset-card" data-asset-category="special" data-asset="ring" data-name="戒指 特殊物品" data-description="实体物品 · 待实现"><span class="asset-preview asset-symbol" aria-hidden="true">○</span><span>戒指</span><small>实体物品 · 待实现</small></button>
+     <button type="button" class="asset-card" data-asset-category="special" data-asset="butterfly" data-name="飞出蝴蝶 特殊物品" data-description="弹出动作 · 待实现"><span class="asset-preview asset-symbol" aria-hidden="true">Ƹ̵̡Ӝ̵̨̄Ʒ</span><span>飞出蝴蝶</span><small>弹出动作 · 待实现</small></button>
+     <button type="button" class="asset-card" data-asset-category="special" data-asset="confetti" data-name="弹跳礼花 特殊物品" data-description="弹出动作 · 待实现"><span class="asset-preview asset-symbol" aria-hidden="true">✺</span><span>弹跳礼花</span><small>弹出动作 · 待实现</small></button>
+     <button type="button" class="asset-card" data-asset-category="special" data-asset="bookmark" data-name="书签 特殊物品" data-description="实体物品 · 待实现"><span class="asset-preview asset-symbol" aria-hidden="true">▮</span><span>书签</span><small>实体物品 · 待实现</small></button>
     </div>
     <p class="asset-empty" id="asset-empty" role="status" hidden></p>
    </div>
@@ -170,20 +206,21 @@
     <details open><summary>立体机构</summary>
      <form id="mechanism-form">
       <div class="property-axis-group" role="group" aria-label="位置 mm">
-       <label class="property-row"><span class="property-label" data-scrub="mechanism-position-x">位置 X</span><span class="property-number"><input id="mechanism-position-x" type="number" step="any" value="0" required><span class="property-unit">mm</span></span></label>
-       <label class="property-row"><span class="property-label" data-scrub="mechanism-position-y">Y</span><span class="property-number"><input id="mechanism-position-y" type="number" step="any" value="0" required><span class="property-unit">mm</span></span></label>
-       <label class="property-row"><span class="property-label" data-scrub="mechanism-position-z">Z</span><span class="property-number"><input id="mechanism-position-z" type="number" step="any" value="0" required><span class="property-unit">mm</span></span></label>
+       <label class="property-row"><span class="property-label">位置 X</span><span class="property-number"><input id="mechanism-position-x" type="number" step="any" value="0" required><span class="property-unit">mm</span></span></label>
+       <label class="property-row"><span class="property-label">Y</span><span class="property-number"><input id="mechanism-position-y" type="number" step="any" value="0" required><span class="property-unit">mm</span></span></label>
+       <label class="property-row"><span class="property-label">Z</span><span class="property-number"><input id="mechanism-position-z" type="number" step="any" value="0" required><span class="property-unit">mm</span></span></label>
       </div>
       <div class="property-axis-group" role="group" aria-label="旋转角度 °">
-       <label class="property-row"><span class="property-label" data-scrub="mechanism-rotation-x">旋转 X</span><span class="property-number"><input id="mechanism-rotation-x" type="number" step="any" value="0" required><span class="property-unit">°</span></span></label>
-       <label class="property-row"><span class="property-label" data-scrub="mechanism-rotation-y">Y</span><span class="property-number"><input id="mechanism-rotation-y" type="number" step="any" value="0" required><span class="property-unit">°</span></span></label>
-       <label class="property-row"><span class="property-label" data-scrub="mechanism-rotation-z">Z</span><span class="property-number"><input id="mechanism-rotation-z" type="number" step="any" value="0" required><span class="property-unit">°</span></span></label>
+       <label class="property-row"><span class="property-label">旋转 X</span><span class="property-number"><input id="mechanism-rotation-x" type="number" step="any" value="0" required><span class="property-unit">°</span></span></label>
+       <label class="property-row"><span class="property-label">Y</span><span class="property-number"><input id="mechanism-rotation-y" type="number" step="any" value="0" required><span class="property-unit">°</span></span></label>
+       <label class="property-row"><span class="property-label">Z</span><span class="property-number"><input id="mechanism-rotation-z" type="number" step="any" value="0" required><span class="property-unit">°</span></span></label>
       </div>
-      <label class="property-row"><span class="property-label" data-scrub="mechanism-offset-z">书脊偏移 Zmm</span><input id="mechanism-offset-z" type="number" step="any" value="0" required></label>
+      <label class="property-row"><span class="property-label">书脊偏移 Zmm</span><input id="mechanism-offset-z" type="number" step="any" value="0" required></label>
       <p class="property-hint">世界坐标：X 横跨书页，Y 向上，Z 沿书脊。</p>
-      <div class="property-axis-group" role="group" aria-label="缩放"><label class="property-row"><span class="property-label" data-scrub="mechanism-scale-x">缩放 X</span><input id="mechanism-scale-x" type="number" min=".01" step="any" value="1" required></label>
-      <label class="property-row"><span class="property-label" data-scrub="mechanism-scale-y">Y</span><input id="mechanism-scale-y" type="number" min=".01" step="any" value="1" required></label>
-      <label class="property-row"><span class="property-label" data-scrub="mechanism-scale-z">Z</span><input id="mechanism-scale-z" type="number" min=".01" step="any" value="1" required></label></div>
+      <div class="property-axis-group" role="group" aria-label="缩放"><label class="property-row"><span class="property-label">缩放 X</span><input id="mechanism-scale-x" type="number" min=".01" step="any" value="1" required></label>
+      <label class="property-row"><span class="property-label">Y</span><input id="mechanism-scale-y" type="number" min=".01" step="any" value="1" required></label>
+      <label class="property-row"><span class="property-label">Z</span><input id="mechanism-scale-z" type="number" min=".01" step="any" value="1" required></label></div>
+      <label class="property-row"><span class="property-label">细分程度</span><input id="mechanism-subdivisions" type="number" min="2" max="10" step="1" value="5" required title="每条三角网格边的分段数。数值越高，仿真计算量越大。"></label>
      </form>
     </details>
    </div>
@@ -199,14 +236,14 @@
       <label class="property-row"><span class="property-label">粘合面朝向</span><select id="glue-facing"><option value="up">朝上</option><option value="down">朝下</option></select></label>
       <p class="property-hint">朝上和朝下表示粘合面位于对应立体面的哪一侧。</p>
       <div class="property-axis-group" role="group" aria-label="位置 mm">
-       <label class="property-row"><span class="property-label" data-scrub="glue-position-x">位置 X</span><span class="property-number"><input id="glue-position-x" type="number" step="any" value="0" required><span class="property-unit">mm</span></span></label>
-       <label class="property-row"><span class="property-label" data-scrub="glue-position-y">Y</span><span class="property-number"><input id="glue-position-y" type="number" step="any" value="0" required><span class="property-unit">mm</span></span></label>
-       <label class="property-row"><span class="property-label" data-scrub="glue-position-z">Z</span><span class="property-number"><input id="glue-position-z" type="number" step="any" value="0" required><span class="property-unit">mm</span></span></label>
+       <label class="property-row"><span class="property-label">位置 X</span><span class="property-number"><input id="glue-position-x" type="number" step="any" value="0" required><span class="property-unit">mm</span></span></label>
+       <label class="property-row"><span class="property-label">Y</span><span class="property-number"><input id="glue-position-y" type="number" step="any" value="0" required><span class="property-unit">mm</span></span></label>
+       <label class="property-row"><span class="property-label">Z</span><span class="property-number"><input id="glue-position-z" type="number" step="any" value="0" required><span class="property-unit">mm</span></span></label>
       </div>
       <div class="property-axis-group" role="group" aria-label="旋转角度 °">
-       <label class="property-row"><span class="property-label" data-scrub="glue-rotation-x">旋转 X</span><span class="property-number"><input id="glue-rotation-x" type="number" step="any" value="0" required><span class="property-unit">°</span></span></label>
-       <label class="property-row"><span class="property-label" data-scrub="glue-rotation-y">Y</span><span class="property-number"><input id="glue-rotation-y" type="number" step="any" value="0" required><span class="property-unit">°</span></span></label>
-       <label class="property-row"><span class="property-label" data-scrub="glue-rotation-z">Z</span><span class="property-number"><input id="glue-rotation-z" type="number" step="any" value="0" required><span class="property-unit">°</span></span></label>
+       <label class="property-row"><span class="property-label">旋转 X</span><span class="property-number"><input id="glue-rotation-x" type="number" step="any" value="0" required><span class="property-unit">°</span></span></label>
+       <label class="property-row"><span class="property-label">Y</span><span class="property-number"><input id="glue-rotation-y" type="number" step="any" value="0" required><span class="property-unit">°</span></span></label>
+       <label class="property-row"><span class="property-label">Z</span><span class="property-number"><input id="glue-rotation-z" type="number" step="any" value="0" required><span class="property-unit">°</span></span></label>
       </div>
       </form>
      </section>
@@ -227,8 +264,8 @@
    <div id="paper-properties">
     <details id="material-panel" open><summary>纸张尺寸</summary>
      <form id="paper-form">
-      <label class="property-row"><span class="property-label" data-scrub="paper-width">宽度</span><span class="property-number"><input id="paper-width" type="number" min="20" max="160" step="1" value="80" required><span class="property-unit">mm</span></span></label>
-      <label class="property-row"><span class="property-label" data-scrub="paper-height">长度</span><span class="property-number"><input id="paper-height" type="number" min="20" max="160" step="1" value="80" required><span class="property-unit">mm</span></span></label>
+      <label class="property-row"><span class="property-label">宽度</span><span class="property-number"><input id="paper-width" type="number" min="20" max="297" step="1" value="80" required><span class="property-unit">mm</span></span></label>
+      <label class="property-row"><span class="property-label">长度</span><span class="property-number"><input id="paper-height" type="number" min="20" max="297" step="1" value="80" required><span class="property-unit">mm</span></span></label>
       <button type="submit">应用并重置纸张</button>
      </form>
     </details>

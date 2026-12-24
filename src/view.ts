@@ -33,8 +33,8 @@ export function openPaperSimulation(host: HTMLElement, minimap: HTMLElement, axi
   orbit.mouseButtons.LEFT=null;
   orbit.mouseButtons.RIGHT=THREE.MOUSE.ROTATE;
   orbit.update();
-  scene.add(new THREE.HemisphereLight('#fff8e9','#67837a',2.4));
-  const light=new THREE.DirectionalLight('#ffffff',2);
+  scene.add(new THREE.HemisphereLight('#ffffff','#777777',1.25));
+  const light=new THREE.DirectionalLight('#ffffff',1.15);
   light.position.set(-80,160,50);
   scene.add(light);
   const table=new THREE.Mesh(new THREE.PlaneGeometry(620,620),new THREE.MeshBasicMaterial({color:'#34415f'}));

@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { applyPaperAppearance } from './viewport-appearance.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createVFold } from './v-fold.js';
 import { DEFAULT_PAPER_THICKNESS } from './paper-shell.js';
 import { createPhysicalPage } from './physical-page.js';
@@ -22,13 +26,40 @@ function makePageTexture(page){
   context.fillStyle='#81768d';
   context.font='24px "Microsoft YaHei", sans-serif';
   context.textAlign='right';
+  const symbols={star:['★','#bc7a12'],heart:['♥','#ac3155'],flower:['✿','#754caa']};
+  for(const [index,id] of (page.decorations??[]).entries()){
+    if(symbols[id]){
+      const [glyph,color]=symbols[id];
+      context.fillStyle=color;
+      context.font='105px "Segoe UI Symbol", sans-serif';
+      context.textAlign='center';
+      context.fillText(glyph,150+index*130,165);
+    }else{
+      context.strokeStyle=id==='lace'?'#9b5685':'#497e9c';
+      context.lineWidth=4;
+      const y=id==='lace'?512:553;
+      context.beginPath();
+      for(let x=42;x<850;x+=30){
+        context.moveTo(x-12,y);
+        context.quadraticCurveTo(x,y+35,x+12,y);
+        if(id==='lace'){
+          context.moveTo(x+3,y+8);
+          context.arc(x,y+8,3,0,Math.PI*2);
+        }
+      }
+      context.stroke();
+    }
+  }
+  context.fillStyle='#81768d';
+  context.font='24px "Microsoft YaHei", sans-serif';
+  context.textAlign='right';
   context.fillText(page.name??String(page.number),850,595,700);
   const texture=new THREE.CanvasTexture(canvas);
   texture.colorSpace=THREE.SRGBColorSpace;
   return texture;
 }
 
-export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,thickness=DEFAULT_PAPER_THICKNESS,pages=[],onPageChange=()=>{},onMetric=()=>{}}={},report=()=>{}){
+export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,thickness=DEFAULT_PAPER_THICKNESS,pages=[],onPageChange=()=>{},onSelect=()=>{},onMetric=()=>{}}={},report=()=>{}){
   const renderer=new THREE.WebGLRenderer({antialias:true});
   const canvas=renderer.domElement;
   canvas.className='bench-sim-canvas';
@@ -48,10 +79,21 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
   orbit.mouseButtons.LEFT=null;
   orbit.mouseButtons.RIGHT=THREE.MOUSE.ROTATE;
   orbit.update();
-  scene.add(new THREE.HemisphereLight('#fff8e9','#67837a',2.4));
-  const light=new THREE.DirectionalLight('#ffffff',2.2);
+  scene.add(new THREE.HemisphereLight('#ffffff','#777777',1.25));
+  const light=new THREE.DirectionalLight('#ffffff',1.15);
   light.position.set(-80,170,90);
   scene.add(light);
+  const renderTarget=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:4});
+  const composer=new EffectComposer(renderer,renderTarget);
+  composer.addPass(new RenderPass(scene,camera));
+  const outline=new OutlinePass(new THREE.Vector2(1,1),scene,camera);
+  outline.visibleEdgeColor.set('#ffd400');
+  outline.hiddenEdgeColor.set('#000000');
+  outline.edgeStrength=3;
+  outline.edgeThickness=1;
+  composer.addPass(outline);
+  const outputPass=new OutputPass();
+  composer.addPass(outputPass);
 
   const table=new THREE.Mesh(new THREE.PlaneGeometry(620,620),new THREE.MeshBasicMaterial({color:'#34415f'}));
   table.rotation.x=-Math.PI/2;
@@ -60,54 +102,62 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
   const desk=new THREE.GridHelper(600,60,'#8192b6','#4a597b');
   scene.add(desk);
 
-  const edgeMaterial=new THREE.MeshStandardMaterial({color:'#d6bda6',roughness:.9,side:THREE.DoubleSide});
+  const edgeMaterial=new THREE.MeshStandardMaterial({color:'#777777',roughness:.9,side:THREE.DoubleSide});
   const physicalPages=[];
   const coverMaterial=new THREE.MeshStandardMaterial({map:makePageTexture({number:'封面',objects:[]}),roughness:.86});
   const pageMeshes=[];
   const pageMaterials=[];
-  const pageNames=[];
+  const pageTextureKeys=[];
   const objectMaterial=new THREE.MeshStandardMaterial({color:'#f1d6e8',roughness:.86});
   const objectMeshes=[];
   const mechanisms=[];
   let shading='solid', mode='object';
-  let selectedObject={type:'page',page:0};
-  const selectionMaterials=new Map();
+  let selectedObject={type:'none'};
+  const raycaster=new THREE.Raycaster();
+  const pointer=new THREE.Vector2();
   function applyAppearance(root,paper){
     root.traverse(mesh=>{
       const shell=mesh.userData.paperShell;
       if(!shell)return;
       mesh.geometry=mode==='collision'?shell.surface:shell.geometry;
-      applyPaperAppearance(Array.isArray(mesh.material)?mesh.material:[mesh.material],shading,paper,mode==='collision');
-    });
-  }
-  function clearSelection(){
-    for(const [material,base] of selectionMaterials){
-      material.emissive.setHex(base.color);
-      material.emissiveIntensity=base.intensity;
-    }
-    selectionMaterials.clear();
-  }
-  function highlightObject(object){
-    object?.traverse(child=>{
-      if(!child.isMesh)return;
-      const materials=Array.isArray(child.material)?child.material:[child.material];
-      for(const material of materials){
-        if(!material.emissive)return;
-        selectionMaterials.set(material,{color:material.emissive.getHex(),intensity:material.emissiveIntensity});
-        material.emissive.set('#287cff');
-        material.emissiveIntensity=.85;
-      }
+      applyPaperAppearance(Array.isArray(mesh.material)?mesh.material:[mesh.material],shading,paper,mode==='collision',mesh.material===coverMaterial?'#bdbdbd':undefined);
     });
   }
   function syncSelection(){
-    clearSelection();
+    let mesh;
     if(selectedObject.type==='mechanism'){
-      const item=mechanisms.find(candidate=>candidate.id===selectedObject.id&&candidate.page===selectedObject.page);
-      if(item)highlightObject(item.fold.mesh);
-      return;
+      mesh=mechanisms.find(item=>item.id===selectedObject.id&&item.page===selectedObject.page)?.fold.mesh;
+    }else if(selectedObject.type==='cover'){
+      mesh=leftPage;
+    }else if(selectedObject.type==='page'){
+      mesh=selectedObject.page===currentPage-2?leftPage:pageMeshes[selectedObject.page]?.children[0];
     }
-    highlightObject(pageMeshes[selectedObject.page]?.children[0]);
+    outline.selectedObjects=mesh?.visible?[mesh]:[];
   }
+  function setSelection(selection){
+    selectedObject=selection;
+    canvas.dataset.selectedObjectType=selection.type;
+    canvas.dataset.selectedObjectPage=String(selection.page??'');
+    canvas.dataset.selectedObjectId=String(selection.id??'');
+    render();
+  }
+  canvas.addEventListener('click',event=>{
+    const bounds=canvas.getBoundingClientRect();
+    pointer.set((event.clientX-bounds.left)/bounds.width*2-1,1-(event.clientY-bounds.top)/bounds.height*2);
+    raycaster.setFromCamera(pointer,camera);
+    const candidates=new Map([
+      [leftPage,currentPage===1?{type:'cover'}:{type:'page',page:currentPage-2}],
+      ...pageMeshes.map((page,index)=>[page.children[0],{type:'page',page:index}]),
+      ...mechanisms.map(item=>[item.fold.mesh.children[0],{type:'mechanism',id:item.id,page:item.page}]),
+    ]);
+    const visible=[...candidates.keys()].filter(mesh=>mesh.visible&&mesh.parent.visible&&
+      (Array.isArray(mesh.material)?mesh.material:[mesh.material]).some(material=>material.visible&&material.opacity>0));
+    for(const mesh of visible)mesh.geometry.computeBoundingSphere();
+    const hit=raycaster.intersectObjects(visible,false)[0];
+    const selection=hit?candidates.get(hit.object):{type:'none'};
+    onSelect(selection);
+    setSelection(selection);
+  });
   function syncPageObjects(page,index){
     const hinge=pageMeshes[index];
     const signature=JSON.stringify(page.objects.map(data=>[data.id,data.type,data.width,data.height,data.thickness,data.visible,data.properties,data.paper]));
@@ -118,7 +168,6 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
         const object=hinge.children.find(child=>child.userData.objectIndex===objectIndex);
         if(object){object.visible=data.visible;object.name=data.name;}
       });
-      syncSelection();
       return;
     }
     hinge.userData.objectSignature=signature;
@@ -166,7 +215,6 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
         objectMeshes.push(object);
       }
     });
-    syncSelection();
   }
   const pageNumbers=pages.length?pages:Array.from({length:10},(_,index)=>({number:index+1,objects:[]}));
   function spreadSpacing(bookPages){
@@ -191,7 +239,7 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
     scene.add(hinge);
     pageMeshes.push(hinge);
     pageMaterials.push(face);
-    pageNames.push(page.name??String(page.number));
+    pageTextureKeys.push(JSON.stringify([page.name??String(page.number),page.decorations??[]]));
   }
   pageNumbers.forEach(syncPageObjects);
   let leftPhysical=createPhysicalPage(width,height,thickness,coverMaterial);
@@ -326,7 +374,9 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
       item.fold.mesh.visible=item.visible&&(item.page===currentPage-1||item.page===turningPage);
       if(!item.fold.hasGlue)item.fold.mesh.position.y=pageMeshes[item.page].position.y+thickness;
     }
-    renderer.render(scene,camera);
+    syncSelection();
+    if(outline.selectedObjects.length)composer.render();
+    else renderer.render(scene,camera);
     const pose=camera.quaternion.toArray().join();
     if(pose===previousPose)return;
     previousPose=pose;
@@ -413,6 +463,7 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
     const w=host.clientWidth,h=host.clientHeight;
     if(!w||!h)return;
     renderer.setSize(w,h,false);
+    composer.setSize(w,h);
     camera.left=-viewHalfHeight*w/h;
     camera.right=-camera.left;
     camera.top=viewHalfHeight;
@@ -458,15 +509,7 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
         ? {position:observationViews.get(observation).position,target:[0,0,0],zoom:1}
         : observation);
     },
-    setSelection(selection){
-      selectedObject={...selection};
-      canvas.dataset.selectedObjectType=selectedObject.type;
-      canvas.dataset.selectedObjectPage=String(selectedObject.page??'');
-      canvas.dataset.selectedObjectId=String(selectedObject.id??'');
-      syncSelection();
-      render();
-      renderMap();
-    },
+    setSelection,
     getState(){
       return {
         currentPage,progress,
@@ -512,12 +555,13 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
         const material=pageMaterials[index];
         if(!material)return;
         const name=page.name??String(page.number);
-        if(pageNames[index]!==name){
+        const textureKey=JSON.stringify([name,page.decorations??[]]);
+        if(pageTextureKeys[index]!==textureKey){
           const previous=material.userData.solidMap?.map??material.map;
           previous?.dispose();
           material.userData.solidMap={map:makePageTexture(page)};
           material.needsUpdate=true;
-          pageNames[index]=name;
+          pageTextureKeys[index]=textureKey;
         }
         const existing=pageMeshes[index].children[0];
         if(JSON.stringify(pagePapers[index])!==JSON.stringify(page.paper)){
@@ -585,6 +629,9 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
       desk.material.dispose();
       table.geometry.dispose();
       table.material.dispose();
+      outline.dispose();
+      outputPass.dispose();
+      composer.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();

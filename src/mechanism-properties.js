@@ -34,6 +34,7 @@ export function mechanismProperties(value={}){
     scaleX:Math.max(.01,number(value.scaleX,1)),
     scaleY:Math.max(.01,number(value.scaleY,1)),
     scaleZ:Math.max(.01,number(value.scaleZ,1)),
+    subdivisions:Math.round(bounded(value.subdivisions,5,2,10)),
     paper:value.paper?paperProperties(value.paper):undefined,
     limits:{
       spine:value.limits?.spine===true,
@@ -52,7 +53,7 @@ export function mechanismProperties(value={}){
       creaseEnabled:value.modifiers.creaseEnabled===false?false:undefined,
       glueEnabled:value.modifiers.glueEnabled===false?false:undefined,
       hasCrease:value.modifiers.hasCrease!==false,
-      hasGlue:value.modifiers.hasCrease!==false&&value.modifiers.hasGlue!==false,
+      hasGlue:value.modifiers.hasGlue!==false,
     }:undefined,
     glueFaces:[
       glueFace(inputFaces[0],legacyFacing),
@@ -61,13 +62,13 @@ export function mechanismProperties(value={}){
   };
 }
 
-export function mechanismBounds(width,height,value={}){
+export function mechanismBounds(width,height,value={},shape){
   const properties=mechanismProperties(value);
-  const modifier=properties.modifiers?.legacyLayout?undefined:properties.modifiers;
+  const modifier=properties.modifiers;
   const reach=modifier?modifier.width/2:Math.min(width,height)*.3;
   const depth=modifier?.depth??reach*.8;
-  const tabWidth=modifier&&(!modifier.hasGlue||modifier.creaseEnabled===false||modifier.glueEnabled===false)?0:Math.min(5,reach*.2);
-  if(modifier)return {
+  const tabWidth=modifier&&(!modifier.hasGlue||modifier.glueEnabled===false)?0:Math.min(5,reach*.2);
+  if(modifier&&!modifier.legacyLayout&&shape!=='triangle')return {
     minY:depth/2*properties.scaleY-height/2,
     maxY:height/2-depth/2*properties.scaleY,
     maxScaleX:width/(reach+tabWidth),

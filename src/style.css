@@ -99,7 +99,8 @@ main:has(#assets:not([hidden])) { grid-template-columns:clamp(270px,28vw,440px) 
 @media (max-width:1100px) {
   main:has(#assets:not([hidden])) .floating { width:128px }
 }
-.asset-categories { padding:6px;display:flex;flex-direction:column;gap:4px;background:#242635;border-right:1px solid #37394c }
+.asset-symbol { color:#f4d0e8;font-size:32px; }
+.asset-categories { overflow:auto;padding:6px;display:flex;flex-direction:column;gap:4px;background:#242635;border-right:1px solid #37394c }
 .asset-categories button { text-align:left;padding-inline:6px;border-color:transparent }
 .asset-body { min-width:0;overflow:auto;padding:9px }
 #asset-search { width:100%;padding:7px 8px;border:1px solid #474a60;border-radius:5px;background:#131420;color:inherit }
@@ -224,7 +225,8 @@ body:has(#demo-controls:not([hidden])) #metrics { flex:0 0 auto }
 #glue-face-editor { padding:10px;background:#22263a;border:1px solid #454c68;border-radius:5px }
 #glue-face-editor h3 { margin:0 0 10px;color:#ffe4f6;font-size:13px }
 .property-hint { margin:2px 0 6px;font-size:11px;color:#b5bcd3;line-height:1.5 }
-[data-scrub] { cursor:ew-resize;touch-action:none }
+.property-content input[type=number]:enabled { cursor:ew-resize;touch-action:none;user-select:none }
+.property-content input[type=number]:focus:not(.scrubbing) { cursor:text;user-select:text }
 
 .v-fold-preview.triangle i { clip-path:polygon(0 100%,100% 100%,100% 0) }
 .v-fold-preview.triangle i+i { clip-path:polygon(0 0,0 100%,100% 100%) }

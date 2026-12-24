@@ -12,20 +12,20 @@ export function createVFold(width,height,thickness,index,options={},shape='trian
   const glueGap=.01;
   thickness=properties.paper?.thickness??thickness;
   const modifier=properties.modifiers;
-  const reach=modifier&&!modifier.legacyLayout&&shape==='quadrilateral'?modifier.width/2:Math.min(width,height)*.3;
-  const depth=modifier&&!modifier.legacyLayout&&shape==='quadrilateral'?modifier.depth:reach*.8;
+  const reach=modifier?modifier.width/2:Math.min(width,height)*.3;
+  const depth=modifier?.depth??reach*.8;
   const hasCrease=modifier?.hasCrease!==false&&modifier?.creaseEnabled!==false;
-  const hasGlue=hasCrease&&modifier?.hasGlue!==false&&modifier?.glueEnabled!==false;
+  const hasGlue=modifier?.hasGlue!==false&&modifier?.glueEnabled!==false;
   const rise=hasCrease?reach*.9:0;
-  const modifiedQuad=modifier&&shape==='quadrilateral'&&(!modifier.legacyLayout||!hasCrease);
+  const modifiedQuad=modifier&&shape==='quadrilateral'&&!modifier.legacyLayout;
   const tabWidth=Math.min(5,reach*.2);
   const length=Math.hypot(depth,reach);
   const offset=[-depth/length*tabWidth,0,-reach/length*tabWidth];
   const origin=[0,0,0],left=[-reach,0,depth],right=[reach,0,depth];
-  const apex=[0,rise,0];
+  const apex=[0,rise,hasCrease?0:-reach*.9];
   const plus=(a,b)=>a.map((v,i)=>v+b[i]);
   const positions=[],panels=[],tabs=[],bendSpans=[],glue=new Map(),glueVertices=new Map(),lookup=new Map();
-  const divisions=5;
+  const divisions=properties.subdivisions;
   function rotateObjectPoint(point){
     const [rx,ry,rz]=['x','y','z'].map(axis=>properties.rotation[axis]*Math.PI/180);
     let [x,y,z]=point;
@@ -80,7 +80,7 @@ export function createVFold(width,height,thickness,index,options={},shape='trian
       triangle(a,b,c,indices,side);
       triangle(a,c,d,indices,side);
     }
-    if(hasCrease){
+    if(hasCrease||hasGlue){
       quad(nearLeft,farLeft,far,near,panels);
       quad(near,far,farRight,nearRight,panels);
     }else quad(nearLeft,farLeft,farRight,nearRight,panels);
@@ -150,10 +150,11 @@ export function createVFold(width,height,thickness,index,options={},shape='trian
   let sampleRight;
   let sampleLeft;
   let attachments=[];
+  let bondedVertices=new Map();
   let boundRight,boundLeft,boundWidth;
   let cosine=1,sine=0;
   function updatePins(){
-    if(attachments.length)return;
+    if(boundRight&&boundLeft)return;
     for(const [id,side] of glue){
       const [x,,z]=solver.rest[id];
       const sample=side==='right'?sampleRight:sampleLeft;
@@ -192,8 +193,8 @@ export function createVFold(width,height,thickness,index,options={},shape='trian
       // Book pages are world-space bodies; the mechanism uses the moving
       // spread's local origin. Glue constraints already hold their own side.
       contactPoint[0]=point[0];contactPoint[1]=point[1]+base;contactPoint[2]=point[2];
-      if(finalPass||glue.get(vertex)!=='left')boundLeft.contact(contactPoint,solver.collisionRadius+boundLeft.solver.collisionRadius,faceFacing(vertex));
-      if(finalPass||glue.get(vertex)!=='right')boundRight.contact(contactPoint,solver.collisionRadius+boundRight.solver.collisionRadius,faceFacing(vertex));
+      if(finalPass||bondedVertices.get(vertex)!=='left')boundLeft.contact(contactPoint,solver.collisionRadius+boundLeft.solver.collisionRadius,faceFacing(vertex));
+      if(finalPass||bondedVertices.get(vertex)!=='right')boundRight.contact(contactPoint,solver.collisionRadius+boundRight.solver.collisionRadius,faceFacing(vertex));
       point[0]=contactPoint[0];point[1]=contactPoint[1]-base;point[2]=contactPoint[2];
       return;
     }
@@ -214,12 +215,15 @@ export function createVFold(width,height,thickness,index,options={},shape='trian
       if(boundRight!==rightPage||boundLeft!==leftPage||boundWidth!==bookWidth){
         solver.pins.clear();
         boundRight=rightPage;boundLeft=leftPage;boundWidth=bookWidth;
-        attachments=[...glue].map(([vertex,side])=>{
+        attachments=[...glue].flatMap(([vertex,side])=>{
           const [x,y,z]=solver.rest[vertex];
           const page=side==='right'?rightPage:leftPage;
           const localX=side==='right'?x-bookWidth/2:x+bookWidth/2;
-          return {source:solver,vertex,...page.binding(localX,z),offset:[0,-base,0],heightOffset:modifiedQuad?y-properties.position.y:0};
+          // A glue tab only bonds where it overlaps the actual sheet.
+          if(!page.contains(localX,z))return [];
+          return [{source:solver,vertex,...page.binding(localX,z),offset:[0,-base,0],heightOffset:modifiedQuad?y-properties.position.y:0}];
         });
+        bondedVertices=new Map(attachments.map(({vertex})=>[vertex,glue.get(vertex)]));
       }
       for(const attachment of attachments){
         const [a,b,c]=attachment.vertices.map(id=>attachment.target.positions[id]);
