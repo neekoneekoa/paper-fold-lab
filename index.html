@@ -48,7 +48,7 @@
    <button data-edit-command="lock" class="menu-check"><span id="lock-check">☐</span> 锁定物体模式</button>
    <button data-edit-command="preferences">⚙ 偏好设置… <kbd>C</kbd></button>
   </div></details>
-  <details><summary>渲染</summary><div class="help">敬请期待</div></details>
+  <details><summary>渲染</summary><div><button id="render-opening" type="button">预渲染当前跨页开合</button></div></details>
   <details id="window-menu"><summary>窗口</summary><div class="window-menu-panel">
    <button data-window-command="new-window">新建窗口</button>
    <button data-window-command="new-main-window">新建主窗口</button>
@@ -313,6 +313,11 @@
  </div><span id="metrics">仿真模式</span></footer>
 <button id="crease" hidden aria-pressed="false" aria-label="选择纸张中线"></button>
 <button id="reset" hidden type="button" aria-label="重置纸张"></button>
+<dialog id="opening-render-dialog" aria-labelledby="opening-render-title">
+ <header><h2 id="opening-render-title">开合动画</h2><button id="opening-render-close" type="button">关闭</button></header>
+ <canvas id="opening-render-canvas"></canvas>
+ <footer><span id="opening-render-status" role="status"></span><button id="opening-render-play" type="button" disabled>播放</button></footer>
+</dialog>
 <div id="scene-menu" popover="manual" role="menu" aria-label="场景集合操作"></div>
 <dialog id="scene-rename" aria-labelledby="scene-rename-title">
  <form method="dialog">

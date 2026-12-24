@@ -183,7 +183,9 @@ export function openPaperSimulation(host: HTMLElement, minimap: HTMLElement, axi
         ]);
         creaseLine.computeLineDistances();
       }
-      shell=createPaperShell(data.positions.length/3,[data.indices],config.thickness);
+      const uvs:number[]=[];
+      for(let i=0;i<data.positions.length;i+=3)uvs.push(data.positions[i]/config.width+.5,.5-data.positions[i+2]/config.height);
+      shell=createPaperShell(data.positions.length/3,[data.indices],config.thickness,uvs);
       renderedPaper.geometry.dispose();
       renderedPaper.geometry=shell.geometry;
       surface.geometry.setIndex(data.indices);

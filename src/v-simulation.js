@@ -83,6 +83,14 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
   const light=new THREE.DirectionalLight('#ffffff',1.15);
   light.position.set(-80,170,90);
   scene.add(light);
+  light.castShadow=true;
+  const shadowExtent=Math.max(width,height)*1.8;
+  Object.assign(light.shadow.camera,{left:-shadowExtent,right:shadowExtent,top:shadowExtent,bottom:-shadowExtent,far:shadowExtent+400});
+  light.shadow.camera.updateProjectionMatrix();
+  light.shadow.mapSize.set(2048,2048);
+  light.shadow.normalBias=.045;
+  light.shadow.bias=-.00005;
+  renderer.shadowMap.type=THREE.PCFShadowMap;
   const renderTarget=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:4});
   const composer=new EffectComposer(renderer,renderTarget);
   composer.addPass(new RenderPass(scene,camera));
@@ -98,6 +106,7 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
   const table=new THREE.Mesh(new THREE.PlaneGeometry(620,620),new THREE.MeshBasicMaterial({color:'#34415f'}));
   table.rotation.x=-Math.PI/2;
   table.position.y=-.12;
+  table.receiveShadow=true;
   scene.add(table);
   const desk=new THREE.GridHelper(600,60,'#8192b6','#4a597b');
   scene.add(desk);
@@ -119,6 +128,7 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
     root.traverse(mesh=>{
       const shell=mesh.userData.paperShell;
       if(!shell)return;
+      mesh.castShadow=mesh.receiveShadow=true;
       mesh.geometry=mode==='collision'?shell.surface:shell.geometry;
       applyPaperAppearance(Array.isArray(mesh.material)?mesh.material:[mesh.material],shading,paper,mode==='collision',mesh.material===coverMaterial?'#bdbdbd':undefined);
     });
@@ -272,6 +282,7 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
   let turningPage=-1;
   let animationFrame;
   let closed=false;
+  let renderingClip=false;
   const physicsWorker=new BookWorker();
   let physicsRevision=0,physicsQueued=false,rebuildPhysics=false,pendingPhysicsState;
   let lastMapTime=0,receivedFrames=0;
@@ -317,6 +328,18 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
     if(closed)return;
     if(data.type==='error'){report('立体书求解停止。'+data.message);return;}
     if(data.type!=='frame'||data.revision!==physicsRevision)return;
+    if(renderingClip)return;
+    applyPhysicsFrame(data);
+    canvas.dataset.physicsSteps=String(data.steps);
+    canvas.dataset.physicsFrames=String(++receivedFrames);
+    canvas.dataset.physicsSleeping=String(data.sleeping);
+    canvas.dataset.physicsThread='worker';
+    onMetric(data.solveMs,data.sleeping);
+    render();
+    const now=performance.now();
+    if(data.sleeping||now-lastMapTime>1000/15){renderMap();lastMapTime=now;}
+  };
+  function applyPhysicsFrame(data){
     const byKey=new Map(physicalPages.map(physical=>[physical.key,physical]));
     data.angles.forEach((angle,index)=>{if(pageMeshes[index])pageMeshes[index].rotation.z=angle;});
     for(const item of data.bodies){
@@ -330,15 +353,7 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
       item.fold.mesh.position.y=pageMeshes[item.page].position.y;
       item.fold.solver.applyFrame(frame.frame);item.fold.sync();
     }
-    canvas.dataset.physicsSteps=String(data.steps);
-    canvas.dataset.physicsFrames=String(++receivedFrames);
-    canvas.dataset.physicsSleeping=String(data.sleeping);
-    canvas.dataset.physicsThread='worker';
-    onMetric(data.solveMs,data.sleeping);
-    render();
-    const now=performance.now();
-    if(data.sleeping||now-lastMapTime>1000/15){renderMap();lastMapTime=now;}
-  };
+  }
   physicsWorker.onerror=()=>report('立体书后台求解停止，请重新打开工作区。');
 
   function arrangePages(){
@@ -375,7 +390,7 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
       if(!item.fold.hasGlue)item.fold.mesh.position.y=pageMeshes[item.page].position.y+thickness;
     }
     syncSelection();
-    if(outline.selectedObjects.length)composer.render();
+    if(shading!=='rendered'&&outline.selectedObjects.length)composer.render();
     else renderer.render(scene,camera);
     const pose=camera.quaternion.toArray().join();
     if(pose===previousPose)return;
@@ -542,6 +557,64 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
       render();
       renderMap();
     },
+    async renderOpening(output,signal,onProgress){
+      const source=new BookWorker();
+      const frames=[];
+      const frameCount=49;
+      const scale=Math.min(1,800/canvas.width);
+      output.width=Math.max(1,Math.round(canvas.width*scale));
+      output.height=Math.max(1,Math.round(canvas.height*scale));
+      const context=output.getContext('2d');
+      const snapshot={
+        angles:pageMeshes.map(page=>page.rotation.z),
+        bodies:physicalPages.map(physical=>({key:physical.key,frame:physical.solver.packFrame()})),
+        mechanisms:mechanisms.map(({key,fold})=>({key,frame:fold.solver.packFrame()})),
+      };
+      renderingClip=true;
+      try{
+        const configuration=physicsScene();
+        configuration.state=undefined;
+        configuration.settings={...configuration.settings,enabled:true};
+        for(let i=0;i<frameCount;i++){
+          signal.throwIfAborted();
+          const t=i/(frameCount-1);
+          const pose={...configuration.pose,turningPage:-1,targets:[...configuration.pose.targets]};
+          pose.targets[currentPage-1]=Math.PI*(1-t*t*(3-2*t));
+          const frame=await new Promise((resolve,reject)=>{
+            const abort=()=>reject(signal.reason);
+            signal.addEventListener('abort',abort,{once:true});
+            const finish=(callback,value)=>{
+              signal.removeEventListener('abort',abort);
+              callback(value);
+            };
+            source.onmessage=({data})=>data.type==='render-frame'
+              ?finish(resolve,data):finish(reject,new Error(data.message));
+            source.onerror=()=>finish(reject,new Error('渲染求解失败'));
+            source.postMessage(i===0?{type:'render-frame',scene:{...configuration,pose},steps:240}
+              :{type:'render-frame',pose,steps:8});
+          });
+          signal.throwIfAborted();
+          applyPhysicsFrame(frame);
+          render();
+          context.drawImage(canvas,0,0,output.width,output.height);
+          frames.push(await createImageBitmap(output));
+          onProgress(i+1,frameCount);
+        }
+        signal.throwIfAborted();
+        return frames;
+      }catch(error){
+        frames.forEach(frame=>frame.close());
+        throw error;
+      }finally{
+        source.terminate();
+        renderingClip=false;
+        if(!closed){
+          applyPhysicsFrame(snapshot);
+          render();
+          renderMap();
+        }
+      }
+    },
     setProgress,
     setPage,
     nextPage(){turnPage(1);},
@@ -592,6 +665,8 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
       canvas.dataset.shading=shading;
       canvas.dataset.mode=mode;
       renderer.toneMapping=shading==='rendered'?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;
+      renderer.shadowMap.enabled=shading==='rendered';
+      desk.visible=showDesk&&showGrid&&shading!=='rendered';
       pageMeshes.forEach((page,index)=>applyAppearance(page.children[0],pagePapers[index]));
       applyAppearance(leftPage,pagePapers[currentPage-2]);
       objectMeshes.forEach(object=>applyAppearance(object,object.userData.paper));
@@ -623,6 +698,7 @@ export function openVMechanismSimulation(host,minimap,axis,{width=90,height=80,t
       pageMaterials.forEach(material=>{(material.userData.solidMap?.map??material.map)?.dispose();material.dispose();});
       (coverMaterial.userData.solidMap?.map??coverMaterial.map)?.dispose();
       coverMaterial.dispose();
+      light.shadow.dispose();
       edgeMaterial.dispose();
       spine.geometry.dispose();
       desk.geometry.dispose();

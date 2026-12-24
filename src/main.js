@@ -1377,6 +1377,63 @@ $('capture-observation-view').onclick=()=>{
 };
 $('demo-view-preset').onchange=()=>applyDemoView(currentBookPage);
 $('demo-play').onclick=()=>demoPlaying?stopDemo():startDemo(false);
+const openingDialog=$('opening-render-dialog');
+const openingCanvas=$('opening-render-canvas');
+const openingStatus=$('opening-render-status');
+const openingPlay=$('opening-render-play');
+let openingRun, openingFrames=[], openingAnimation;
+function playOpening(){
+  if(!openingFrames.length||!openingDialog.open)return;
+  cancelAnimationFrame(openingAnimation);
+  const context=openingCanvas.getContext('2d');
+  const started=performance.now();
+  function draw(now){
+    const index=Math.min(openingFrames.length-1,Math.floor((now-started)*15/1000));
+    context.drawImage(openingFrames[index],0,0);
+    if(index<openingFrames.length-1)openingAnimation=requestAnimationFrame(draw);
+  }
+  openingAnimation=requestAnimationFrame(draw);
+}
+$('opening-render-close').onclick=()=>openingDialog.close();
+openingDialog.addEventListener('close',()=>{
+  openingRun?.abort();
+  cancelAnimationFrame(openingAnimation);
+  openingFrames.forEach(frame=>frame.close());
+  openingFrames=[];
+});
+openingPlay.onclick=playOpening;
+$('render-opening').onclick=async()=>{
+  if(!simulation?.renderOpening||openingRun){
+    $('status').textContent='请在立体书工作区预渲染开合动画。';
+    return;
+  }
+  stopDemo();
+  const activeSimulation=simulation;
+  const previousShading=shading;
+  const run=new AbortController();
+  openingRun=run;
+  openingPlay.disabled=true;
+  openingStatus.textContent='正在准备动画…';
+  openingDialog.showModal();
+  shading='rendered';
+  try{
+    syncDisplay();
+    const frames=await activeSimulation.renderOpening(openingCanvas,run.signal,(done,total)=>{
+      openingStatus.textContent='正在渲染 '+done+' / '+total+' 帧';
+    });
+    if(!openingDialog.open||run.signal.aborted){frames.forEach(frame=>frame.close());return;}
+    openingFrames=frames;
+    openingStatus.textContent='渲染完成，可以回放。';
+    openingPlay.disabled=false;
+    playOpening();
+  }catch(error){
+    if(!run.signal.aborted)openingStatus.textContent='渲染失败。'+error.message;
+  }finally{
+    openingRun=undefined;
+    shading=previousShading;
+    syncDisplay();
+  }
+};
 $('demo-replay').onclick=()=>startDemo(true);
 function syncSimulationSettings(){
   const {enabled,gravityEnabled,gravity,collisions}=simulationSettings;

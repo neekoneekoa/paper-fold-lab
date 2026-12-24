@@ -138,7 +138,8 @@ export function createVFold(width,height,thickness,index,options={},shape='trian
     hardness:properties.paper?.hardness,friction:properties.paper?.friction,weight:properties.paper?.weight,creasePressure:modifier?.pressure,
     mesh:{positions,triangles:[...panels,...tabs],creases,bendSpans}});
   const mesh=new THREE.Group();
-  const shell=createPaperShell(positions.length,[panels,tabs],thickness);
+  const uvs=positions.flatMap(([x,,z])=>[x/(reach*2)+.5,.5-z/depth]);
+  const shell=createPaperShell(positions.length,[panels,tabs],thickness,uvs);
   const materials=[index%2?'#c7b1df':'#f1d6e8','#e5b56c'].map(color=>
     new THREE.MeshStandardMaterial({color,roughness:.86,flatShading:true}));
   const paper=new THREE.Mesh(shell.geometry,materials);
