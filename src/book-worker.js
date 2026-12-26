@@ -5,7 +5,14 @@ let revision=0,ready=false,dirty=false,last=performance.now(),carry=0;
 let lastFrame=0,solveMs=0;
 self.onmessage=({data})=>{
   try{
-    if(data.type==='configure'){
+    if(data.type==='render-frame'){
+      if(data.scene)physics.configure(data.scene);
+      else physics.setPose(data.pose);
+      for(let step=0;step<data.steps;step++)physics.step();
+      const frame=physics.frame();
+      const buffers=[...frame.bodies,...frame.mechanisms].map(item=>item.frame.buffer);
+      self.postMessage({type:'render-frame',...frame},buffers);
+    }else if(data.type==='configure'){
       revision=data.revision;
       physics.configure(data.scene);
       ready=true;dirty=true;carry=0;last=performance.now();

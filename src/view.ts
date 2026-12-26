@@ -54,8 +54,8 @@ export function openPaperSimulation(host: HTMLElement, minimap: HTMLElement, axi
   orbit.mouseButtons.LEFT=null;
   orbit.mouseButtons.RIGHT=THREE.MOUSE.ROTATE;
   orbit.update();
-  scene.add(new THREE.HemisphereLight('#fff8e9','#67837a',2.4));
-  const light=new THREE.DirectionalLight('#ffffff',2);
+  scene.add(new THREE.HemisphereLight('#ffffff','#777777',1.25));
+  const light=new THREE.DirectionalLight('#ffffff',1.15);
   light.position.set(-80,160,50);
   scene.add(light);
   const table=new THREE.Mesh(new THREE.PlaneGeometry(620,620),new THREE.MeshBasicMaterial({color:'#34415f'}));
@@ -470,7 +470,7 @@ export function openPaperSimulation(host: HTMLElement, minimap: HTMLElement, axi
       const paper=papers.get(data.id);
       if(!paper)return;
       paper.mesh=data.mesh;paper.reference=data.rest;paper.held=data.held;
-      const uvs=[];
+      const uvs:number[]=[];
       for(let i=0;i<data.rest.length;i+=3)uvs.push(data.rest[i]/paper.config.width+.5,.5-data.rest[i+2]/paper.config.height);
       paper.shell=createPaperShell(data.rest.length/3,[data.indices],paper.config.thickness,uvs);
       paper.surface.geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));

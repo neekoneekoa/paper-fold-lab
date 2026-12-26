@@ -58,6 +58,10 @@ export function createPhysicalPage(width,height,thickness,material,paper){
     inverse.copy(mesh.matrixWorld).invert();
     shell.update(i=>vector.fromArray(solver.positions[i]).applyMatrix4(inverse).toArray());
   }
+  function contains(x,z){
+    const tolerance=1e-7;
+    return Math.abs(x)<=width/2+tolerance&&Math.abs(z)<=height/2+tolerance;
+  }
   function binding(x,z){
     const u=THREE.MathUtils.clamp((x/width+.5)*columns,0,columns);
     const v=THREE.MathUtils.clamp((z/height+.5)*rows,0,rows);
@@ -93,7 +97,7 @@ export function createPhysicalPage(width,height,thickness,material,paper){
     const {vertices,weights}=binding(x,z);
     return [0,1,2].map(axis=>vertices.reduce((sum,id,i)=>sum+solver.positions[id][axis]*weights[i],0));
   }
-  return {mesh,solver,update,sync,sample,binding,contact,config:{width,height,thickness,...(paper?{paper}:{})},
+  return {mesh,solver,update,sync,sample,binding,contains,contact,config:{width,height,thickness,...(paper?{paper}:{})},
     getState(){return solver.getState();},
     restoreState(state){initialized=solver.restoreState(state);sync();return initialized;},
   };
