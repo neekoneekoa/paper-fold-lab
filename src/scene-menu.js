@@ -32,7 +32,7 @@ export function bindSceneMenu({outliner,menu,dialog,paperVisible,pickPaper,onPap
       return;
     }
     renameRow.textContent=name;
-    if(renameRow.dataset.sceneNode==='paper')onPaperRename(name);
+    if(renameRow.dataset.sceneNode==='paper')onPaperRename(name,renameRow);
     dialog.close();
   };
   nameInput.oninput=()=>nameInput.setCustomValidity('');
@@ -64,8 +64,12 @@ export function bindSceneMenu({outliner,menu,dialog,paperVisible,pickPaper,onPap
       case 'group':
         return [[branch.open?'折叠分组':'展开分组',()=>branch.open=!branch.open]];
       case 'paper':
+        if(row.dataset.foldPaperId)return [
+          ['查看属性',()=>pickPaper(row)],
+          ...(canEdit()?[['重命名纸张',()=>rename(row,'纸张名称')],['删除纸张',()=>onDelete(row)]]:[]),
+        ];
         return [
-          ['查看属性',pickPaper],
+          ['查看属性',()=>pickPaper(row)],
           ...(canEdit()?[['重命名纸张',()=>rename(row,'纸张名称')]]:[]),
           [paperVisible.checked?'隐藏纸张':'显示纸张',()=>paperVisible.click()],
         ];

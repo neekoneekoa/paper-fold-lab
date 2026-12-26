@@ -23,7 +23,7 @@ export function propertyStack(panel,{name,editable,expansion,valid}){
       if(reason)choice.title=reason;
       choices.append(choice);
     },
-    card(key,{title,icon,enabled=true,toggle,remove,detail}){
+    card(key,{title,icon,enabled=true,toggle,remove,detail,order}){
       const card=document.createElement('section');
       card.className='stack-card';
       card.dataset.stackCard=key;
@@ -53,6 +53,27 @@ export function propertyStack(panel,{name,editable,expansion,valid}){
         visibility.title=visibility.getAttribute('aria-label');
         visibility.disabled=!editable;
         header.append(visibility);
+      }
+      if(order&&editable){
+        const handle=button('⠿',()=>{});
+        handle.className='stack-handle';
+        handle.title='拖动调整顺序，也可用上下方向键';
+        handle.setAttribute('aria-label','调整'+title+'顺序');
+        handle.draggable=true;
+        handle.ondragstart=event=>{event.dataTransfer.setData('application/x-paperfold-modifier',String(order.index));event.dataTransfer.effectAllowed='move';};
+        handle.onkeydown=event=>{
+          if(!['ArrowUp','ArrowDown'].includes(event.key))return;
+          event.preventDefault();
+          if(valid())order.move(order.index,order.index+(event.key==='ArrowUp'?-1:1));
+        };
+        card.ondragover=event=>{if(event.dataTransfer.types.includes('application/x-paperfold-modifier'))event.preventDefault();};
+        card.ondrop=event=>{
+          const index=event.dataTransfer.getData('application/x-paperfold-modifier');
+          if(index==='')return;
+          event.preventDefault();
+          if(valid())order.move(Number(index),order.index);
+        };
+        header.append(handle);
       }
       if(remove){
         const deleteButton=button('×',remove);

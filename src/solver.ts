@@ -1,9 +1,10 @@
+import { creaseMesh, cutMesh } from './crease-mesh.js';
 import type { SimulationSettings } from './simulation-settings.ts';
 
 export type Vec3 = [number, number, number];
 export type Crease = { axis: 'x' | 'z'; at: number; moving: 1 | -1 };
 export type PaperMesh = { positions: Vec3[]; triangles: number[]; creases?: [number, number][]; bendSpans?: [number, number, number][] };
-export type PaperConfig = { width: number; height: number; thickness: number; crease?: Crease; mesh?: PaperMesh; floor?: number; hardness?:number; friction?:number; weight?:number; creasePressure?:number };
+export type PaperConfig = { width: number; height: number; thickness: number; crease?: Crease; mesh?: PaperMesh; floor?: number; hardness?:number; friction?:number; weight?:number; creasePressure?:number; subdivisions?:number; creaseSegment?:number[][]; cutSegments?:number[][][]; foldSegments?:{points:number[][];pressure:number}[]; holes?:{center:number[];radius:number}[]; clamps?:number[][][]; layerContact?:boolean; origin?:[number,number] };
 export type PaperState = { positions: Vec3[]; velocities: Vec3[]; held: boolean; configuration?: string };
 
 export type PaperAttachment = {
@@ -11,6 +12,10 @@ export type PaperAttachment = {
   vertices: number[]; weights: number[]; offset: Vec3;
 };
 export type PaperCollision = { a: PaperSolver; b: PaperSolver; thickness: number };
+export type PaperJoint = {
+  source: PaperSolver; vertex: number; target: PaperSolver;
+  face: [number,number,number]; weights: Vec3; gap: number; strength: number;
+};
 type StepContext = { before: Vec3[]; weight: (index:number)=>number; grip: {vertex:number;target:Vec3}|null; goal?: Vec3 };
 type Link = { a: number; b: number; length: number; lambda: number };
 type Hinge = { a: number; b: number; c: number; d: number; compliance: number; lambda: number; restAngle: number };
@@ -21,11 +26,11 @@ const add = (a: Vec3, b: Vec3, scale = 1): Vec3 => [a[0]+scale*b[0], a[1]+scale*
 const dot = (a: Vec3, b: Vec3) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
 
-function samples(size: number, crease?: number) {
+function samples(size: number, crease?: number, subdivisions?:number) {
   const limits = crease === undefined ? [0,size] : [0,crease,size];
   const values = [0];
   for (let i=1;i<limits.length;i++) {
-    const start=limits[i-1], length=limits[i]-start, count=Math.ceil(length/10);
+    const start=limits[i-1], length=limits[i]-start, count=subdivisions&&crease===undefined?subdivisions:Math.ceil(length/10);
     for(let k=1;k<=count;k++)values.push(start+length*k/count);
   }
   return values;
@@ -50,6 +55,7 @@ export class PaperSolver {
   private held = false;
   readonly floor: number;
   private readonly friction: number;
+  private readonly layerContact: boolean;
   private readonly configuration: string;
   readonly collisionRadius: number;
   private readonly linkedPairs = new Set<number>();
@@ -58,17 +64,22 @@ export class PaperSolver {
   private readonly creaseContact?: { axis: 0|2; coordinate: number; moving: 1|-1; height: number; halfWidth: number; halfDepth: number };
 
   constructor(config: PaperConfig) {
+    this.layerContact=config.layerContact===true;
+    if((config.creaseSegment||config.cutSegments?.length||config.foldSegments?.length||config.holes?.length||config.clamps?.length)&&!config.mesh){
+      const mesh=creaseMesh(config.width,config.height,config.thickness,config.subdivisions??8,config.creaseSegment);
+      config={...config,mesh:config.cutSegments?.length||config.holes?.length||config.foldSegments?.length?cutMesh(mesh,config.width,config.height,config.cutSegments??[],config.holes,config.foldSegments?.map(fold=>fold.points)):mesh};
+    }
     this.friction=config.friction??.35;
     this.floor=config.floor??config.thickness/2;
     this.configuration=JSON.stringify(config);
     this.collisionRadius=Math.max(.01,config.thickness/2);
     const c=config.crease;
-    const xs=samples(config.width,c?.axis==='x'?c.at:undefined);
-    const zs=samples(config.height,c?.axis==='z'?c.at:undefined);
+    const xs=samples(config.width,c?.axis==='x'?c.at:undefined,config.subdivisions);
+    const zs=samples(config.height,c?.axis==='z'?c.at:undefined,config.subdivisions);
     const initial=config.mesh?.positions??zs.flatMap(z=>xs.map(x=>[x-config.width/2,config.thickness/2,z-config.height/2] as Vec3));
     for(const point of initial){
       const p: Vec3=[...point];
-      this.rest.push(p);this.positions.push([...p]);this.velocities.push([0,0,0]);this.weights.push(0);
+      this.rest.push(p);this.positions.push([p[0]+(config.origin?.[0]??0),p[1],p[2]+(config.origin?.[1]??0)]);this.velocities.push([0,0,0]);this.weights.push(0);
     }
     const creaseEdges=new Set(config.mesh?.creases?.map(([a,b])=>a<b?`${a}:${b}`:`${b}:${a}`));
     const edges=new Map<string, {a:number;b:number;opposite:number}>();
@@ -82,8 +93,16 @@ export class PaperSolver {
         if(previous){
           const creaseAxis=config.crease?.axis==='x'?0:2;
           const onCrease=creaseEdges.has(key) || config.crease && [u,v].every(i=>Math.abs(this.rest[i][creaseAxis]+(creaseAxis===0?config.width:config.height)/2-config.crease!.at)<1e-6);
+          const pressure=onCrease?config.foldSegments?.reduce((result,fold)=>{
+            const [a,b]=fold.points;
+            const onFold=[u,v].every(i=>{
+              const [x,,z]=this.rest[i];
+              return Math.abs((b[0]-a[0])*(z+config.height/2-a[1])-(b[1]-a[1])*(x+config.width/2-a[0]))<1e-4;
+            });
+            return onFold?fold.pressure:result;
+          },config.creasePressure??1)??config.creasePressure??1:1;
           this.hinges.push({a:previous.a,b:previous.b,c:previous.opposite,d:w,
-            compliance:(onCrease?0.000035*(config.creasePressure??1):0.000000025)*Math.pow(.2/config.thickness,3)/(config.hardness??1),lambda:0,
+            compliance:(onCrease?0.000035*pressure:0.000000025)*Math.pow(.2/config.thickness,3)/(config.hardness??1),lambda:0,
             restAngle:config.mesh?this.dihedral(previous.a,previous.b,previous.opposite,w):0});
         }else{
           edges.set(key,{a:u,b:v,opposite:w});
@@ -116,6 +135,16 @@ export class PaperSolver {
     }
     for(const [a,b,c] of config.mesh?.bendSpans??[])addSpan(a,b,c);
     for(let i=0;i<this.weights.length;i++)this.weights[i]=1/Math.max(1e-9,this.weights[i]);
+    for(const [a,b] of config.clamps??[]){
+      let nearest=-1,best=Infinity,count=0;
+      this.rest.forEach(([x,,z],i)=>{
+        const p=[x+config.width/2,z+config.height/2];
+        if(p.every((value,j)=>value>=Math.min(a[j],b[j])&&value<=Math.max(a[j],b[j]))){this.fixed.add(i);count++;}
+        const distance=Math.hypot(p[0]-(a[0]+b[0])/2,p[1]-(a[1]+b[1])/2);
+        if(distance<best){nearest=i;best=distance;}
+      });
+      if(!count&&nearest>=0)this.fixed.add(nearest);
+    }
     if(c){
       const axis=c.axis==='x'?0:2;
       const center=(axis===0?config.width:config.height)/2;
@@ -148,8 +177,9 @@ export class PaperSolver {
 
   restoreState(state: PaperState) {
     if(state.configuration!==undefined&&state.configuration!==this.configuration)return false;
+    if(!Array.isArray(state.positions)||!Array.isArray(state.velocities))return false;
     if(state.positions.length!==this.positions.length || state.velocities.length!==this.positions.length)return false;
-    if([...state.positions,...state.velocities].some(p=>p.length!==3||p.some(v=>!Number.isFinite(v))))return false;
+    if([...state.positions,...state.velocities].some(p=>!Array.isArray(p)||p.length!==3||p.some(v=>!Number.isFinite(v))))return false;
     state.positions.forEach((p,i)=>{this.positions[i]=[...p];this.velocities[i]=[...state.velocities[i]];});
     this.held=state.held;
     return true;
@@ -161,6 +191,10 @@ export class PaperSolver {
     const m=cross(add(this.rest[d],this.rest[a],-1),edge);
     return Math.atan2(dot(edge,cross(n,m))/Math.max(1e-12,Math.hypot(...edge)),dot(n,m));
   }
+
+  get clearance(){return this.collisionRadius*2;}
+
+  get isHeld(){return this.held;}
 
   canGrab(vertex: number) { return !!this.positions[vertex]&&!this.fixed.has(vertex)&&!this.pins.has(vertex); }
 
@@ -200,18 +234,31 @@ export class PaperSolver {
   step() { PaperSolver.stepAll([this]); }
 
   /** Interleave all bodies and glue constraints before updating velocities. */
-  static stepAll(solvers: PaperSolver[], attachments: PaperAttachment[] = [], collisions: PaperCollision[] = []) {
+  static stepAll(solvers: PaperSolver[], attachments: PaperAttachment[] = [], collisions: PaperCollision[] = [], joints: PaperJoint[] = [], layerPairs: PaperCollision[] = []) {
     const contexts=solvers.map(solver=>{
       solver.contactNormals.length=0;
       return solver.beginStep();
     });
     const active=solvers.flatMap((solver,i)=>contexts[i]?[{solver,context:contexts[i]!}]:[]);
+    const movingJoints=joints.filter(({source,target})=>!source.held||!target.held);
     for(let pass=0;pass<iterations;pass++){
       for(const {solver,context} of active)solver.solvePass(context);
       for(const attachment of attachments)PaperSolver.solveAttachment(attachment);
+      for(const joint of movingJoints)PaperSolver.solveJoint(joint);
     }
-    for(const {solver} of active)if(solver.collisionsEnabled)solver.selfCollide();
-    PaperSolver.collide(collisions.filter(({a,b})=>a.collisionsEnabled&&b.collisionsEnabled));
+    for(const {solver,context} of active)if(solver.collisionsEnabled){
+      solver.selfCollide();
+      if(solver.layerContact)solver.separateLayers(context.before);
+    }
+    if(active.length&&layerPairs.length){
+      const previous=new Map(active.map(({solver,context})=>[solver,context.before]));
+      for(const {a,b,thickness} of layerPairs)if(a.collisionsEnabled&&b.collisionsEnabled&&(previous.has(a)||previous.has(b))){
+        a.separateLayers(previous.get(a)??a.positions,b,previous.get(b)??b.positions,thickness);
+        b.separateLayers(previous.get(b)??b.positions,a,previous.get(a)??a.positions,thickness);
+      }
+    }
+    if(active.length)PaperSolver.collide(collisions.filter(({a,b})=>a.collisionsEnabled&&b.collisionsEnabled));
+    for(const joint of movingJoints)PaperSolver.solveJoint(joint);
     for(const {solver,context} of active){
       // Attachments and other contacts can move a particle after the last solver pass.
       if(solver.collisionsEnabled&&solver.projectContact)solver.positions.forEach((point,index)=>{
@@ -256,6 +303,22 @@ export class PaperSolver {
 
   private inverseMass(index:number) {
     return this.held||this.fixed.has(index)||this.pins.has(index)?0:this.weights[index];
+  }
+
+  private static solveJoint({source,vertex,target,face,weights,gap,strength}:PaperJoint) {
+    const [a,b,c]=face.map(id=>target.positions[id]);
+    const normal=cross(add(b,a,-1),add(c,a,-1));
+    const length=Math.hypot(...normal);
+    if(length<1e-8)return;
+    const goal:Vec3=[0,0,0];
+    const mass=source.inverseMass(vertex);
+    const targetMass=face.map(id=>target.inverseMass(id));
+    const total=targetMass.reduce((sum,w,i)=>sum+w*weights[i]**2,mass);
+    if(total<1e-12)return;
+    for(let axis=0;axis<3;axis++)goal[axis]=a[axis]*weights[0]+b[axis]*weights[1]+c[axis]*weights[2]+gap*normal[axis]/length;
+    const correction=add(goal,source.positions[vertex],-1);
+    source.positions[vertex]=add(source.positions[vertex],correction,strength*mass/total);
+    face.forEach((id,i)=>target.positions[id]=add(target.positions[id],correction,-strength*targetMass[i]*weights[i]/total));
   }
 
   private static solveAttachment(attachment: PaperAttachment) {
@@ -344,6 +407,64 @@ export class PaperSolver {
     const delta: Vec3=[point[0]-x,point[1]-y,point[2]-z];
     const length=Math.hypot(...delta);
     if(length>1e-8)this.contactNormals[index]=[delta[0]/length,delta[1]/length,delta[2]/length];
+  }
+
+  private separateLayers(before:Vec3[],other=this,otherBefore=before,clearance=this.clearance) {
+    const cell=10;
+    const target=other.positions;
+    const buckets=new Map<string,number[]>();
+    const positions=this.positions;
+    for(let i=0;i<other.triangles.length;i+=3){
+      const ids=other.triangles.slice(i,i+3);
+      const points=ids.flatMap(id=>[otherBefore[id],target[id]]);
+      const limits=[0,2].map(axis=>points.reduce(([min,max],p)=>[Math.min(min,p[axis]),Math.max(max,p[axis])],[Infinity,-Infinity]));
+      for(let x=Math.floor(limits[0][0]/cell);x<=Math.floor(limits[0][1]/cell);x++){
+        for(let z=Math.floor(limits[1][0]/cell);z<=Math.floor(limits[1][1]/cell);z++){
+          const key=x+':'+z;
+          let bucket=buckets.get(key);
+          if(!bucket){bucket=[];buckets.set(key,bucket);}
+          bucket.push(i);
+        }
+      }
+    }
+    const barycentric=(p:Vec3,a:Vec3,b:Vec3,c:Vec3)=>{
+      const ux=b[0]-a[0],uz=b[2]-a[2],vx=c[0]-a[0],vz=c[2]-a[2];
+      const det=ux*vz-uz*vx;
+      if(Math.abs(det)<1e-6)return;
+      const x=p[0]-a[0],z=p[2]-a[2];
+      const u=(x*vz-z*vx)/det,v=(ux*z-uz*x)/det;
+      if(u<-.001||v<-.001||u+v>1.001)return;
+      return [1-u-v,u,v];
+    };
+    for(let id=0;id<positions.length;id++){
+      const p=positions[id],previous=before[id];
+      const bucket=buckets.get(Math.floor(p[0]/cell)+':'+Math.floor(p[2]/cell));
+      if(!bucket)continue;
+      for(const index of bucket){
+        const ids=other.triangles.slice(index,index+3);
+        if(other===this&&ids.some(vertex=>vertex===id||this.linkedPairs.has(Math.min(id,vertex)*1000000+Math.max(id,vertex))))continue;
+        const [a,b,c]=ids.map(i=>target[i]);
+        const weights=barycentric(p,a,b,c);
+        if(!weights)continue;
+        const [pa,pb,pc]=ids.map(i=>otherBefore[i]);
+        const oldWeights=barycentric(previous,pa,pb,pc);
+        if(!oldWeights)continue;
+        const oldGap=previous[1]-oldWeights[0]*pa[1]-oldWeights[1]*pb[1]-oldWeights[2]*pc[1];
+        if(Math.abs(oldGap)<1e-5)continue;
+        const sign=Math.sign(oldGap);
+        const gap=(p[1]-weights[0]*a[1]-weights[1]*b[1]-weights[2]*c[1])*sign;
+        if(gap>=clearance)continue;
+        const points=[p,a,b,c],factors=[1,-weights[0],-weights[1],-weights[2]];
+        const inv=[this.inverseMass(id),...ids.map(i=>other.inverseMass(i))];
+        const total=inv.reduce((sum,w,i)=>sum+w*factors[i]**2,0);
+        if(!total)continue;
+        const correction=(clearance-gap)*sign/total;
+        points.forEach((point,i)=>point[1]=Math.max(i===0?this.floor:other.floor,point[1]+correction*factors[i]*inv[i]));
+        // A lower layer against the desk cannot absorb a downward correction.
+        const remaining=clearance-sign*(p[1]-weights[0]*a[1]-weights[1]*b[1]-weights[2]*c[1]);
+        if(remaining>0&&sign>0&&inv[0])p[1]+=remaining;
+      }
+    }
   }
 
   private selfCollide() {

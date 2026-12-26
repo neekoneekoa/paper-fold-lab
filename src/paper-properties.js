@@ -6,11 +6,12 @@ export function bounded(value,fallback,min,max){
 }
 
 export function paperProperties(value={},thickness=.1){
+  const material=paperMaterials.includes(value.material)?value.material:paperMaterials[0];
   return {
-    material:paperMaterials.includes(value.material)?value.material:paperMaterials[0],
+    material,
     texture:paperTextures.includes(value.texture)?value.texture:paperTextures[0],
     thickness:bounded(value.thickness,thickness,.05,5),
-    hardness:bounded(value.hardness,1,.1,10),
+    hardness:bounded(value.hardness,material==='A4纸'?3:1,.1,10),
     friction:bounded(value.friction,.35,0,1),
     weight:bounded(value.weight,80,10,1000),
   };

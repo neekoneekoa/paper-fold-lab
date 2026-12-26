@@ -354,3 +354,38 @@ body:has(#demo-controls:not([hidden])) #metrics { flex:0 0 auto }
 .property-content .glue-face-list { margin:3px var(--field-inset);background:#303030;border-color:#4b4b4b; }
 .property-content .glue-face-list button { background:#444;color:inherit; }
 .property-content .glue-face-list button[aria-selected=true] { background:#416ca4;border-color:#6390c9; }
+
+
+.fold-paper-menu { position:absolute;z-index:4;padding:4px;background:#282c37;border:1px solid #5b6277;border-radius:4px;box-shadow:0 4px 12px #0007 }
+.fold-paper-menu button { text-align:left }
+#pattern-export { margin:2px 7px }
+
+.property-stepper {display:grid;grid-template-columns:22px minmax(0,1fr) 22px;gap:2px}
+.property-stepper button {padding:0;min-width:0;height:21px}
+.fold-paper-menu {display:grid;gap:2px}
+.stack-fields > button {margin:4px 8px}
+
+.stack-handle {cursor:grab}
+.stack-handle:active {cursor:grabbing}
+
+
+
+#fold-paper-list { display:grid; gap:3px; margin:4px 8px; }
+#fold-paper-list button { width:100%; min-width:0; text-align:left; overflow-wrap:anywhere; padding:4px 8px; }
+#fold-paper-list button[aria-pressed=true] { border-color:#8799cc; background:#3b4261; }
+.outliner button[draggable=true] { cursor:grab; }
+#scene-trash { position:sticky; bottom:0; margin:6px 8px 0; padding:6px; border:1px dashed #71718d; border-radius:4px; background:#22263a; color:#e4e6f4; text-align:center; }
+#scene-trash.drag-ready { border-color:#e3a18e; }
+#scene-trash.drag-over { border-style:solid; border-color:#f6a58b; background:#6b302d; color:#fff; }
+#scene-trash span { pointer-events:none; }
+
+#scene-actions { display:flex; gap:5px; margin:4px 8px; }
+#scene-actions button { padding:4px 8px; }
+#fold-book-list { display:grid; gap:3px; margin:4px 8px; }
+#fold-book-list button { width:100%; min-width:0; text-align:left; overflow-wrap:anywhere; padding:4px 8px; }
+#fold-book-list button[aria-pressed=true] { border-color:#8799cc; background:#3b4261; }
+#scene-asset-dialog { padding:14px; width:min(340px,90vw); background:#25293e; color:inherit; border:1px solid #596182; border-radius:5px; }
+#scene-asset-dialog::backdrop { background:#11132099; }
+#scene-asset-dialog form { display:grid; gap:10px; }
+#scene-asset-dialog label { display:grid; grid-template-columns:42px minmax(0,1fr); align-items:center; gap:6px; }
+#scene-asset-dialog form div { display:flex; justify-content:flex-end; gap:6px; }

@@ -131,7 +131,7 @@
      <button data-tool="scraper" title="小刮刀 · 处理胶水连接"><span class="tool-icon" aria-hidden="true">◢</span><span>小刮刀</span></button>
      <button data-tool="clamp" title="固定夹子 · 临时固定"><span class="tool-icon" aria-hidden="true">⊣</span><span>固定夹子</span></button>
      <button data-tool="punch" title="打孔器 · 打圆孔"><span class="tool-icon" aria-hidden="true">○</span><span>打孔器</span></button>
-     <button data-tool="stapler" title="订书机 · 固定纸样"><span class="tool-icon" aria-hidden="true">⌗</span><span>订书机</span></button>
+     <button data-tool="stapler" title="订书机 · 点击重叠纸面，或按住 Shift 点选第一处"><span class="tool-icon" aria-hidden="true">⌗</span><span>订书机</span></button>
      <button data-tool="edit" title="编辑 · 编辑纸样控制点"><span class="tool-icon" aria-hidden="true">✥</span><span>编辑</span></button>
     </nav>
     <div id="tool-resize" role="separator" aria-label="调整工具栏宽度" aria-orientation="vertical" aria-valuemin="112" aria-valuemax="280" aria-valuenow="184" tabindex="0"></div>
@@ -145,7 +145,14 @@
   <div id="scene-panels">
 
   <section class="outliner" aria-label="集合"><h2>场景集合</h2>
+   <div id="scene-actions" hidden>
+    <button id="scene-add-book" type="button">添加书</button>
+    <button id="scene-save-asset" type="button">保存为…</button>
+   </div>
    <details open><summary data-scene-node="project" aria-haspopup="menu">my little project</summary><div id="project-pages"></div></details>
+   <div id="fold-book-list" hidden aria-label="书本对象"></div>
+   <div id="fold-paper-list" hidden aria-label="折纸对象"></div>
+   <div id="scene-trash" hidden aria-label="垃圾桶，拖入对象即可删除"><span aria-hidden="true">🗑</span> 垃圾桶</div>
   </section>
   <template id="paper-layer">
    <div class="layer"><button data-layer="paper" data-scene-node="paper" aria-haspopup="menu" aria-pressed="true">试折纸张</button><label title="显示试折纸张"><input id="paper-visible" type="checkbox" checked aria-label="显示试折纸张"></label></div>
@@ -163,6 +170,7 @@
     <button id="property-render" type="button" role="tab" aria-selected="false" aria-controls="property-placeholder" data-property="render" title="渲染" aria-label="渲染">◐</button>
     <button id="property-export" type="button" role="tab" aria-selected="false" aria-controls="property-placeholder" data-property="export" title="导出" aria-label="导出">⇧</button>
     <button id="property-observe" type="button" role="tab" aria-selected="false" aria-controls="property-placeholder" data-property="observe" title="观察" aria-label="观察">◉</button>
+    <button id="property-project" type="button" role="tab" aria-selected="false" aria-controls="fold-project-properties" data-property="project" title="工程" aria-label="工程">⚙</button>
     <button id="property-realism" type="button" role="tab" aria-selected="false" aria-controls="realism-properties" data-property="realism" title="拟真" aria-label="拟真">◒</button>
    </nav>
    <div class="property-content">
@@ -214,6 +222,12 @@
    </div>
    <div id="property-placeholder" role="tabpanel" aria-live="polite" hidden></div>
     <div id="paper-edit-properties" hidden></div>
+    <div id="fold-project-properties" role="tabpanel" aria-labelledby="property-project" hidden>
+      <details open><summary>折纸操作</summary>
+        <label class="property-choice"><span><input id="fold-hold-on-release" type="checkbox" checked><span>松手停止</span></span></label>
+      </details>
+      <details open><summary>纸样</summary><button type="button" id="pattern-export">导出 1:1 SVG</button></details>
+    </div>
     <div id="realism-properties" role="tabpanel" aria-labelledby="property-realism" hidden>
       <details open><summary>项目仿真</summary>
         <label class="property-choice"><span><input id="realism-enabled" type="checkbox" checked><span>启用仿真</span></span></label>
@@ -232,9 +246,7 @@
       <button type="submit">应用并重置纸张</button>
      </form>
     </details>
-    <details id="sim-panel" open><summary>仿真参数</summary>
-     <label class="property-choice"><span><input type="radio" name="release" value="hold" checked><span>保持姿态</span></span></label>
-     <label class="property-choice"><span><input type="radio" name="release" value="relax"><span>释放回弹</span></span></label>
+    <details id="sim-panel" open hidden><summary>试折角度</summary>
      <section id="fold-controls" hidden><label class="property-row"><span class="property-label">目标角度</span><span class="property-slider"><input id="angle" type="range" min="0" max="180" value="0"><output id="angle-value" for="angle">0°</output></span></label></section>
     </details>
    </div>
@@ -277,6 +289,14 @@
 <button id="crease" hidden aria-pressed="false" aria-label="选择纸张中线"></button>
 <button id="reset" hidden type="button" aria-label="重置纸张"></button>
 <div id="scene-menu" popover="manual" role="menu" aria-label="场景集合操作"></div>
+<dialog id="scene-asset-dialog" aria-labelledby="scene-asset-title">
+ <form method="dialog">
+  <strong id="scene-asset-title">保存到素材库</strong>
+  <label>名称 <input name="name" required maxlength="80" autocomplete="off"></label>
+  <label>分类 <select name="category" required></select></label>
+  <div><button id="scene-asset-cancel" type="button">取消</button><button type="submit">保存</button></div>
+ </form>
+</dialog>
 <dialog id="scene-rename" aria-labelledby="scene-rename-title">
  <form method="dialog">
   <label for="scene-name" id="scene-rename-title"></label>
